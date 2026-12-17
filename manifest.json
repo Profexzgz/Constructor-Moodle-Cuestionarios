@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Constructor Moodle Cuestionarios",
+  "version": "1.0",
+  "description": "Carga PDFs de asignaturas (PHP, JS, SQL y teoría), genera preguntas importables en Moodle XML y exporta vista previa en PDF.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "sidePanel",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Abrir Moodle Quiz Generator"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

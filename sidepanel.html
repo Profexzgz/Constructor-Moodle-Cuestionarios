@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 12px; color: #1e293b; background: #f8fafc; }
+    .header-bar { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 10px; }
+    h3 { margin: 0; font-size: 13px; color: #0f172a; }
+    .version-badge { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; }
+
+    /* Pestañas */
+    .tabs { display: flex; margin-bottom: 10px; border-bottom: 1px solid #cbd5e1; gap: 2px; }
+    .tab { flex: 1; padding: 7px 3px; text-align: center; font-size: 11px; font-weight: 600; cursor: pointer; color: #64748b; border: none; background: none; border-bottom: 2px solid transparent; }
+    .tab.active { color: #2563eb; border-bottom-color: #2563eb; background: #ffffff; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    /* Contenedores */
+    .group { background: #ffffff; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03); }
+    .group-title { font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+    .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; font-size: 12px; gap: 8px; }
+    .row:last-child { margin-bottom: 0; }
+    .input-full { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 11px; margin-top: 3px; }
+    .input-sm { width: 64px; padding: 4px 6px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 11px; text-align: center; }
+
+    /* Listas */
+    .file-list, .cat-list { max-height: 150px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px; background: #f8fafc; margin-top: 6px; font-size: 11px; }
+    .file-item, .cat-item { display: flex; align-items: flex-start; gap: 6px; padding: 4px 2px; border-bottom: 1px solid #f1f5f9; }
+    .file-item:last-child, .cat-item:last-child { border-bottom: none; }
+    .cat-item input[type="checkbox"] { margin-top: 2px; accent-color: #2563eb; cursor: pointer; }
+    .cat-item label { cursor: pointer; flex: 1; line-height: 1.3; }
+    .badge-code { background: #dbeafe; color: #1e40af; font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-left: 4px; }
+    .badge-active { background: #dcfce7; color: #166534; font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 3px; margin-left: 4px; }
+
+    /* Checkboxes de tipos */
+    .types-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; font-size: 11px; margin-top: 4px; }
+    .chk-row { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+    .chk-row input { accent-color: #2563eb; cursor: pointer; }
+
+    /* Botones (Paleta limpia Blanco / Azul) */
+    button.btn { width: 100%; padding: 8px 10px; border: 1px solid #2563eb; border-radius: 6px; background: #2563eb; color: #fff; font-weight: 600; font-size: 12px; cursor: pointer; margin-top: 6px; }
+    button.btn:hover { background: #1d4ed8; border-color: #1d4ed8; }
+    button.btn-outline { background: #fff; color: #1e293b; border: 1px solid #cbd5e1; }
+    button.btn-outline:hover { background: #f1f5f9; border-color: #94a3b8; }
+    .btn-row { display: flex; gap: 6px; margin-top: 8px; }
+    .btn-sec { flex: 1; padding: 7px 6px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #334155; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .btn-sec:hover { background: #f1f5f9; }
+
+    /* Lista de preguntas locales */
+    .q-list { max-height: 170px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .q-card { border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px; background: #f8fafc; font-size: 11px; }
+    .q-head { display: flex; justify-content: space-between; font-weight: 700; color: #1e40af; margin-bottom: 3px; font-size: 10px; }
+    .q-code { background: #0f172a; color: #e2e8f0; padding: 6px; border-radius: 4px; font-family: monospace; font-size: 10px; overflow-x: auto; margin: 4px 0; white-space: pre-wrap; }
+    .q-opts { margin: 4px 0 0 14px; padding: 0; }
+    .q-ok { color: #059669; font-weight: 700; }
+
+    /* Logs */
+    .log-box { margin-top: 6px; background: #0f172a; color: #38bdf8; padding: 8px; border-radius: 6px; font-family: monospace; font-size: 10px; max-height: 110px; overflow-y: auto; }
+    .log-entry { margin-bottom: 2px; word-break: break-word; }
+    .log-err { color: #f87171; }
+    .log-ok { color: #4ade80; }
+    .mini-link { color: #2563eb; cursor: pointer; text-decoration: none; font-size: 10px; font-weight: 600; background: none; border: none; padding: 0; }
+  </style>
+</head>
+<body>
+  <div class="header-bar">
+    <h3>📝 Constructor Moodle Cuestionarios</h3>
+    <span class="version-badge" id="appVersion">v1.1</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="tab-gen">⚙️ Generar Test</button>
+    <button class="tab" data-tab="tab-bank">📄 Banco / PDF (<span id="bankCountBadge">0</span>)</button>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- PESTAÑA 1: CARGAR PDFs Y GENERAR PREGUNTAS PARA MOODLE                -->
+  <!-- ===================================================================== -->
+  <div id="tab-gen" class="panel active">
+    <div class="group">
+      <div class="group-title">
+        <span>1. Cargar PDFs de la Unidad</span>
+        <button type="button" class="mini-link" id="btnClearFiles">Limpiar</button>
+      </div>
+      <input type="file" id="pdfInput" accept=".pdf,.txt,.md" multiple style="font-size:11px; width:100%;">
+      <div class="file-list" id="fileList">
+        <span style="color:#94a3b8;">No hay archivos cargados todavía.</span>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">2. Configuración del Test</div>
+      <div class="row">
+        <span>Categoría / Unidad</span>
+        <input type="text" id="quizCategory" value="UT02-DWES" style="width:120px; padding:4px 6px; border:1px solid #cbd5e1; border-radius:5px; font-size:11px;">
+      </div>
+      <div class="row">
+        <span>Nº de preguntas</span>
+        <input type="number" id="numQuestions" class="input-sm" min="1" max="50" value="5">
+      </div>
+      <div class="row">
+        <span>Selección aleatoria de tipos</span>
+        <input type="checkbox" id="chkRandomOrder" checked style="accent-color:#2563eb;">
+      </div>
+
+      <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase; margin:8px 0 4px;">
+        Tipos de pregunta (Moodle):
+      </div>
+      <div class="types-grid">
+        <label class="chk-row"><input type="checkbox" class="qtype" value="multichoice" checked> Opción múltiple</label>
+        <label class="chk-row"><input type="checkbox" class="qtype" value="truefalse" checked> Verdadero / Falso</label>
+        <label class="chk-row"><input type="checkbox" class="qtype" value="shortanswer"> Respuesta corta</label>
+        <label class="chk-row"><input type="checkbox" class="qtype" value="matching"> Emparejamiento</label>
+        <label class="chk-row"><input type="checkbox" class="qtype" value="cloze" checked> Rellenar hueco (código)</label>
+      </div>
+    </div>
+
+    <details class="group" style="cursor:pointer;">
+      <summary class="group-title" style="margin-bottom:0;">Motor IA (Opcional - API Key)</summary>
+      <div style="margin-top:6px;">
+        <div style="font-size:10px; color:#475569;">Endpoint (OpenAI / compatible):</div>
+        <input type="text" id="aiUrl" class="input-full" value="https://api.openai.com/v1/chat/completions">
+        <div style="font-size:10px; color:#475569; margin-top:4px;">API Key (vacía = generador local PHP/JS/SQL):</div>
+        <input type="password" id="aiKey" class="input-full" placeholder="sk-...">
+        <div style="font-size:10px; color:#475569; margin-top:4px;">Modelo:</div>
+        <input type="text" id="aiModel" class="input-full" value="gpt-4o-mini">
+      </div>
+    </details>
+
+    <button class="btn" id="btnGenerate">⚡ Generar Preguntas</button>
+    <button class="btn btn-outline" id="btnExportXml">📥 Exportar Moodle XML (.xml)</button>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- PESTAÑA 2: BANCO DE MOODLE (POR CATEGORÍAS) Y PREGUNTAS LOCALES       -->
+  <!-- ===================================================================== -->
+  <div id="tab-bank" class="panel">
+    <div class="group">
+      <div class="group-title">
+        <span>Categorías en Moodle (<span id="catSelectedCount">0</span>)</span>
+        <span>
+          <button type="button" class="mini-link" id="btnCatAll">Todas</button> ·
+          <button type="button" class="mini-link" id="btnCatNone">Ninguna</button>
+        </span>
+      </div>
+      <div style="font-size:11px; color:#475569;">
+        Detecta las categorías del Banco de preguntas de Moodle y deja marcada solo la que tienes filtrada en pantalla.
+      </div>
+      <button class="btn" id="btnScanMoodleCats">🔍 Leer Categorías de Moodle</button>
+
+      <div class="cat-list" id="moodleCatsList" style="display:none;"></div>
+
+      <label class="chk-row" id="wrapIncludeAnswers" style="display:none; font-size:11px; margin-top:8px;">
+        <input type="checkbox" id="chkIncludeAnswers" checked>
+        Incluir respuesta correcta en el PDF
+      </label>
+
+      <button class="btn" id="btnPrintMoodleCats" style="display:none;">🖨️ Generar PDF (Categorías Seleccionadas)</button>
+    </div>
+
+    <div class="group">
+      <div class="group-title">
+        <span>Preguntas Generadas Localmente (<span id="storedTotal">0</span>)</span>
+        <button type="button" class="mini-link" id="btnClearBank">Vaciar</button>
+      </div>
+      <div class="q-list" id="questionList">
+        <span style="font-size:11px; color:#94a3b8;">Aún no hay preguntas generadas.</span>
+      </div>
+      <button class="btn btn-outline" id="btnPrintPdf">🖨️ PDF de Preguntas Generadas</button>
+      <button class="btn btn-outline" id="btnExportXmlFromBank">📥 Exportar XML para Importar en Moodle</button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- CONSOLA DE DIAGNÓSTICO                                                -->
+  <!-- ===================================================================== -->
+  <div class="group-title" style="margin-top:10px;">Diagnóstico Técnico:</div>
+  <div class="log-box" id="debugLog">
+    <div class="log-entry log-ok">[Sistema] Panel listo.</div>
+  </div>
+  <div class="btn-row">
+    <button class="btn-sec" id="btnDownloadLogs">📥 Descargar Logs</button>
+  </div>
+
+  <script src="pdf.js"></script>
+  <script src="versiones.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>
