@@ -1,0 +1,221 @@
+$CATEGORY: $course$/UT02-DWES
+
+::P1 - Alcance de variables:: [html]<p>¿Cuál de las siguientes afirmaciones sobre el alcance (scope) de una variable en PHP es correcta?</p> {
+  =[html]Una variable declarada fuera de una función tiene alcance global y puede ser accedida dentro de la función mediante la palabra clave global.
+  ~[html]Todas las variables declaradas dentro de una función son automáticamente globales.
+  ~[html]Las variables declaradas dentro de un bloque if tienen alcance global.
+  ~[html]El uso de la palabra clave static hace que la variable sea accesible fuera de la función.
+ ####[html]<p>En PHP, una variable global solo es accesible dentro de una función si se declara con la palabra clave global.</p>
+}
+
+::Conceptos de variables en PHP:: [html]<p>En PHP, ¿cuál de las siguientes afirmaciones sobre las variables es correcta?</p> {
+  ~[html]Todas las variables deben declararse con un tipo antes de usarse.
+  =[html]El nombre de una variable siempre comienza con el símbolo $.
+  ~[html]Las variables en PHP son sensibles a mayúsculas y minúsculas.
+  ~[html]Una variable puede contener espacios en blanco en su nombre.
+ ####[html]<p>En PHP, todas las variables deben iniciar con el símbolo $; no es necesario declarar su tipo y los nombres son sensibles a mayúsculas y minúsculas, pero no pueden contener espacios.</p>
+}
+
+::P3 - Salida de bucle:: [html]<p>Analiza el siguiente fragmento de código y escribe la salida exacta que genera.</p><pre><code>&lt;?php<br>for ($i \= 1; $i &lt;\= 3; $i++) \{<br>    echo $i . "-";<br>\}<br>?&gt;</code></pre> {=1-2-3- ####[html]<p>El bucle for imprime los valores 1, 2 y 3 concatenados con el guion, produciendo la cadena `1-2-3-`.</p>}
+
+::P4 - include vs require:: [html]<p>¿Qué diferencia principal hay entre las instrucciones `include` y `require` en PHP?</p> {
+  =[html]require produce un error fatal y detiene la ejecución si el archivo no se encuentra, mientras que include solo genera una advertencia y continúa.
+  ~[html]include siempre carga el archivo antes de ejecutar el script, mientras que require lo hace de forma diferida.
+  ~[html]include permite incluir archivos remotos, pero require solo archivos locales.
+  ~[html]require convierte el archivo incluido en una función anónima, mientras que include lo inserta tal cual.
+ ####[html]<p>`require` detiene la ejecución con un error fatal si el archivo no existe; `include` solo lanza una advertencia y el script sigue.</p>
+}
+
+::P5 - Nivel de reporte de errores por defecto:: [html]<p>El nivel de reporte de errores por defecto en PHP (con `display_errors` desactivado) muestra todos los avisos, notificaciones y errores.</p> {F ####[html]<p>El valor por defecto de `error_reporting` es `E_ALL &amp; \~E_DEPRECATED &amp; \~E_STRICT`; además, si `display_errors` está desactivado, no se muestra nada al usuario.</p>}
+
+::P1 - Referencia en aplicarOfertaFlash:: [html]<p>La función **aplicarOfertaFlash** modifica el precio del producto pasado por referencia incluso si el producto no está marcado como destacado.</p><pre><code>function aplicarOfertaFlash(array &amp;$producto, float $porcentaje)\: void \{<br>    if ($producto['destacado'] \=\=\= true &amp;&amp; $producto['stock'] &gt; 0) \{<br>        $producto['precio_base'] \= $producto['precio_base'] * (1 - $porcentaje);<br>    \}<br>\}</code></pre> {F ####[html]<p>Solo los productos con 'destacado' \= true y stock &gt; 0 son modificados.</p>}
+
+::P2 - Valor de $filtro con GET:: [html]<p>Si la URL es **script.php?categoria\=Hardware**, ¿qué valor tendrá la variable **$filtro** después de ejecutar el código de filtrado?</p><pre><code>if (isset($_GET['categoria']) &amp;&amp; !empty($_GET['categoria'])) \{<br>    $filtro \= $_GET['categoria'];<br>\} else \{<br>    $filtro \= 'Todas';<br>\}</code></pre> {
+  =[html]Hardware
+  ~[html]Todas
+  ~[html]Redes
+  ~[html]Libros
+ ####[html]<p>Al existir el parámetro 'categoria' con valor 'Hardware', $filtro toma ese mismo valor.</p>
+}
+
+::P3 - Valor de la constante IVA:: [html]<p>¿Cuál es el valor numérico de la constante **IVA** definida en el script?</p><pre><code>define('IVA', 0.21);</code></pre> {
+  =[html]0.21
+  ~[html]21
+  ~[html]0.12
+  ~[html]1.21
+ ####[html]<p>IVA se define como 0.21, es decir, 21%.</p>
+}
+
+::P4 - Alcance de $alerta_stock:: [html]<p>La variable **$alerta_stock** es accesible dentro de la función **obtenerEtiquetaStock** sin necesidad de declarar **global**.</p><pre><code>function obtenerEtiquetaStock(int $stock)\: string \{<br>    global $alerta_stock;<br>    if ($stock &lt;\= 0) \{<br>        return "Agotado (0 unidades)";<br>    \} elseif ($stock &lt;\= $alerta_stock) \{<br>        return "¡Últimas unidades! ($stock unidades)";<br>    \} else \{<br>        return "En stock ($stock unidades)";<br>    \}<br>\}</code></pre> {F ####[html]<p>Se necesita la sentencia **global $alerta_stock** para acceder a la variable fuera del ámbito local.</p>}
+
+::P5 - Precio después de oferta flash:: [html]<p>Después de ejecutar el bucle que aplica **aplicarOfertaFlash** con un 10% de descuento a los productos destacados, ¿cuál es el valor de **precio_base** del producto con id **HW-01**?<br><br>Código\:<br>php<br>foreach ($catalogo as &amp;$prod) \{<br>    aplicarOfertaFlash($prod, 0.10);<br>\}<br>unset($prod);<br><br><br>Respuesta\:</p> {=180 ####[html]<p>HW-01 era destacado y tenía stock, por lo que su precio_base pasó de 200 a 200 × 0.9 \= 180.</p>}
+
+::Q1 - Incremento de visitas:: [html]<p>En cada recarga de la página, la variable $_SESSION['visitas'] se incrementa en 1.</p><pre><code>&lt;?php<br>if (!isset($_SESSION['visitas'])) \{<br>    $_SESSION['visitas'] \= 1;<br>\} else \{<br>    $_SESSION['visitas']++;<br>\}<br>?&gt;</code></pre> {T ####[html]<p>El bloque 4.4 comprueba si la variable existe; si ya está creada, la incrementa con ++.</p>}
+
+::Q2 - Valor de la constante IVA:: [html]<p>¿Cuál es el valor numérico de la constante IVA definida en el script?</p> {=0.21 ####[html]<p>La constante se define con define('IVA', 0.21);</p>}
+
+::Q3 - Salida de calcularPrecioFinal:: [html]<p>Dada la siguiente función, ¿qué valor devuelve calcularPrecioFinal(100, 0.10)?</p><pre><code>&lt;?php<br>define('IVA', 0.21);<br>function calcularPrecioFinal(float $precio, float $descuento \= 0)\: float \{<br>    $rebajado \= $precio * (1 - $descuento);<br>    return round($rebajado * (1 + IVA), 2);<br>\}<br>?&gt;</code></pre> {
+  =[html]108.90
+  ~[html]121.00
+  ~[html]110.00
+  ~[html]100.00
+ ####[html]<p>rebajado \= 100*(1-0.10)\=90; 90*(1+0.21)\=108.9; redondeado a 2 decimales \= 108.90.</p>
+}
+
+::Q4 - Valor por defecto de filtro:: [html]<p>Si no se envía el parámetro 'categoria' mediante GET, la variable $filtro toma el valor 'Todas'.</p><pre><code>&lt;?php<br>if (isset($_GET['categoria']) &amp;&amp; !empty($_GET['categoria'])) \{<br>    $filtro \= $_GET['categoria'];<br>\} else \{<br>    $filtro \= 'Todas';<br>\}<br>?&gt;</code></pre> {T ####[html]<p>El bloque 4.3 asigna 'Todas' cuando $_GET['categoria'] no está definido o está vacío.</p>}
+
+::Q5 - Efecto de aplicarOfertaFlash:: [html]<p>Después de ejecutar el bucle foreach que llama a aplicarOfertaFlash, ¿qué producto del array $catalogo tiene su precio_base modificado?</p><pre><code>&lt;?php<br>function aplicarOfertaFlash(array &amp;$producto, float $porcentaje)\: void \{<br>    if ($producto['destacado'] \=\=\= true &amp;&amp; $producto['stock'] &gt; 0) \{<br>        $producto['precio_base'] \= $producto['precio_base'] * (1 - $porcentaje);<br>    \}<br>\}<br><br>foreach ($catalogo as &amp;$prod) \{<br>    aplicarOfertaFlash($prod, 0.10);<br>\}<br>unset($prod);<br>?&gt;</code></pre> {
+  =[html]Solo HW-01
+  ~[html]Solo RD-02
+  ~[html]Solo LB-03
+  ~[html]Ninguno
+ ####[html]<p>Solo el producto con 'destacado' true y stock &gt; 0 (HW-01) cumple la condición y su precio_base se reduce un 10%.</p>
+}
+
+::P1 - Sensibilidad de variables:: [html]<p>En PHP los nombres de variables son sensibles a mayúsculas y minúsculas.</p> {T ####[html]<p>Correcto. $var y $Var son variables distintas.</p>}
+
+::P2 - Operador suma:: [html]<p>Complete el espacio en blanco con el operador que permite sumar dos variables numéricas en PHP.</p><pre><code>$a \= 5;<br>$b \= 10;<br>$c \= $a ___ $b;<br>echo $c;</code></pre> {=+ ####[html]<p>El operador aritmético de suma en PHP es '+'.</p>}
+
+::P3 - Valor booleano:: [html]<p>¿Cuál de los siguientes valores representa el tipo de dato booleano verdadero en PHP?</p> {
+  =[html]true
+  ~[html]1
+  ~[html]yes
+  ~[html]on
+ ####[html]<p>En PHP el literal booleano verdadero es la palabra clave 'true'.</p>
+}
+
+::P4 - Sobrecarga de operadores:: [html]<p>PHP permite la sobrecarga de operadores mediante la definición de métodos mágicos.</p> {F ####[html]<p>Falso. PHP no soporta sobrecarga de operadores.</p>}
+
+::P5 - Concatenación de strings:: [html]<p>¿Qué operador se utiliza en PHP para concatenar dos cadenas de texto?</p><pre><code>$saludo \= 'Hola';<br>$nombre \= 'Ana';<br>$mensaje \= $saludo ___ $nombre;<br>echo $mensaje;</code></pre> {
+  =[html].
+  ~[html]+
+  ~[html],
+  ~[html]-&gt;
+ ####[html]<p>El operador de concatenación de strings en PHP es el punto ('.').</p>
+}
+
+::P1 - Tipo de lenguaje PHP:: [html]<p>¿Cuál de las siguientes afirmaciones describe mejor la tipología del lenguaje PHP?</p> {
+  ~[html]Es un lenguaje compilado
+  =[html]Es un lenguaje interpretado
+  ~[html]Es un lenguaje ensamblador
+  ~[html]Es un lenguaje de bajo nivel
+ ####[html]<p>PHP es un lenguaje interpretado que se ejecuta en tiempo de ejecución por el intérprete del servidor.</p>
+}
+
+::P2 - Sesiones en PHP:: [html]<p>En PHP, la función que se debe ejecutar antes de cualquier salida HTML para iniciar o reanudar una sesión es session_start().</p> {T ####[html]<p>session_start() crea o recupera la sesión y debe llamarse antes de enviar cualquier contenido al navegador.</p>}
+
+::P3 - Definición de constante:: [html]<p>En PHP, la palabra clave que se utiliza para definir una constante es _______.</p> {=define ####[html]<p>Se usa la función define('NOMBRE', valor) para crear constantes inmutables.</p>}
+
+::P4 - Tipado estático en PHP:: [html]<p>PHP permite la tipificación estática obligatoria de variables.</p> {F ####[html]<p>PHP es de tipado dinámico; los tipos se determinan en tiempo de ejecución, aunque se pueden declarar tipos en parámetros y retornos.</p>}
+
+::P5 - Paso por referencia:: [html]<p>Al pasar un array a una función sin usar el operador '&amp;', la función\:</p> {
+  ~[html]Modifica el array original
+  =[html]Crea una copia y modifica solo esa copia
+  ~[html]Lanza un error de tipo
+  ~[html]Convierte el array en un objeto
+ ####[html]<p>Sin '&amp;' la función recibe una copia del array; los cambios no afectan al original.</p>
+}
+
+::P6 - Superglobal GET:: [html]<p>La superglobal que contiene los datos enviados mediante el método GET se llama _______.</p> {=_GET ####[html]<p>$_GET es un array asociativo que almacena los parámetros de la query string.</p>}
+
+::P1 - PHP compilado:: [html]<p>PHP es un lenguaje compilado que genera código máquina antes de su ejecución.</p> {F ####[html]<p>PHP es un lenguaje interpretado; el código fuente se interpreta en tiempo de ejecución por el motor de PHP.</p>}
+
+::P2 - Característica principal:: [html]<p>¿Cuál de las siguientes afirmaciones describe mejor una característica de PHP?</p> {
+  ~[html]Es un lenguaje de tipado fuerte y estático.
+  =[html]Permite incrustar código dentro de documentos HTML.
+  ~[html]Solo funciona en sistemas operativos Windows.
+  ~[html]Requiere compilación previa para generar un ejecutable.
+ ####[html]<p>PHP está diseñado para ser insertado dentro de HTML, facilitando la generación dinámica de páginas web.</p>
+}
+
+::P3 - Tipo y entorno:: [html]<p>PHP es un lenguaje de programación _________ que se ejecuta del lado del _________.</p> {=interpretado del lado del servidor ####[html]<p>PHP es interpretado y se ejecuta en el servidor, no en el cliente.</p>}
+
+::P4 - Inicio de sesión:: [html]<p>¿Cuál es la función que debe llamarse antes de enviar cualquier salida HTML para iniciar o reanudar una sesión en PHP?</p> {
+  =[html]session_start()
+  ~[html]session_init()
+  ~[html]start_session()
+  ~[html]session_begin()
+ ####[html]<p>session_start() crea o recupera la sesión y debe ejecutarse antes de cualquier salida al navegador.</p>
+}
+
+::P5 - Paso por referencia:: [html]<p>En la función aplicarOfertaFlash, el parámetro $producto se pasa por referencia, por lo que cualquier modificación dentro de la función afecta al array original.</p> {T ####[html]<p>Al usar &amp; en la definición del parámetro, la función modifica directamente el array original.</p>}
+
+::P6 - Ámbito global:: [html]<p>En la función obtenerEtiquetaStock, la variable $alerta_stock se accede mediante la palabra clave _________.</p> {=global ####[html]<p>La palabra clave global permite acceder a variables definidas fuera del ámbito de la función.</p>}
+
+::P1 - Posición de session_start:: [html]<p>Observa el siguiente fragmento de código. ¿Cuál es la forma correcta de iniciar la sesión en PHP?</p><pre><code>&lt;?php<br>// ... código HTML ...<br>?&gt;<br>&lt;!DOCTYPE html&gt;<br>&lt;html&gt;<br>&lt;body&gt;<br>&lt;?php<br>    session_start(); // &lt;-- ¿Es correcto aquí?<br>?&gt;<br>&lt;/body&gt;<br>&lt;/html&gt;</code></pre> {
+  =[html]Colocar session_start() antes de cualquier salida HTML.
+  ~[html]Colocar session_start() después del cierre del tag &lt;/html&gt;.
+  ~[html]No es necesario llamar a session_start() en este script.
+  ~[html]Llamar a session_start() dentro de una función que se ejecuta después del HTML.
+ ####[html]<p>session_start() debe ejecutarse antes de que se envíe cualquier contenido al navegador, es decir, antes del primer carácter de salida.</p>
+}
+
+::P2 - Efecto de aplicarOfertaFlash:: [html]<p>La función aplicarOfertaFlash, al recibir el producto por referencia (&amp;$producto), modifica el precio del producto dentro del array original $catalogo.</p> {T ####[html]<p>Al pasar el parámetro por referencia, cualquier cambio dentro de la función afecta al elemento original del array.</p>}
+
+::P3 - Ámbito global en obtenerEtiquetaStock:: [html]<p>Completa la línea que permite acceder a la variable global $alerta_stock dentro de la función obtenerEtiquetaStock.</p><pre><code>function obtenerEtiquetaStock(int $stock)\: string \{<br>    [[...]]<br>    if ($stock &lt;\= 0) \{<br>        return "Agotado (0 unidades)";<br>    \} elseif ($stock &lt;\= $alerta_stock) \{<br>        return "¡Últimas unidades! ($stock unidades)";<br>    \} else \{<br>        return "En stock ($stock unidades)";<br>    \}<br>\}</code></pre> {=global $alerta_stock; ####[html]<p>La palabra clave global permite que la función acceda a la variable $alerta_stock definida fuera de su ámbito.</p>}
+
+::T1 - Características de las constantes:: [html]<p>En PHP, ¿cuál de las siguientes afirmaciones sobre las constantes es correcta?</p> {
+  =[html]Se definen con define() sin el símbolo $ y su valor es inmutable.
+  ~[html]Se definen con la palabra clave const y pueden cambiar su valor en tiempo de ejecución.
+  ~[html]Se pueden redefinir en cualquier parte del script usando define() nuevamente.
+  ~[html]Solo pueden contener valores numéricos.
+ ####[html]<p>Las constantes se crean con define() (o const) sin el signo $ y, una vez definidas, su valor no puede modificarse.</p>
+}
+
+::T2 - Sensibilidad a mayúsculas/minúsculas:: [html]<p>En PHP, los nombres de variables son sensibles a mayúsculas y minúsculas, mientras que los nombres de funciones no lo son.</p> {T ####[html]<p>Las variables $var y $Var son distintas; sin embargo, llamar a la función MiFuncion() o mifuncion() ejecuta la misma función.</p>}
+
+::T3 - Acceso a superglobales:: [html]<p>Las [[...]] en PHP se pueden acceder desde cualquier ámbito, incluso dentro de funciones, sin necesidad de la palabra clave global.</p> {=superglobales ####[html]<p>Superglobales como $_GET, $_POST, $_SESSION, etc., están disponibles en todo el script sin declarar global.</p>}
+
+::P1 - Posición de session_start:: [html]<p>En el archivo solucion.php, ¿dónde debe colocarse la llamada a session_start() para que funcione correctamente?</p><pre><code>&lt;?php<br>session_start();<br>?&gt;</code></pre> {
+  =[html]Antes de cualquier salida HTML, como la primera línea del script
+  ~[html]Después del bloque &lt;head&gt; del documento HTML
+  ~[html]Al final del archivo, justo antes del cierre ?&gt;
+  ~[html]Dentro de una función que se ejecuta después de generar la página
+ ####[html]<p>session_start() debe ejecutarse antes de que se envíe cualquier contenido al navegador, es decir, antes de cualquier salida HTML.</p>
+}
+
+::P2 - Función zona horaria:: [html]<p>¿Cuál es la función que debe llamarse antes de usar date() para establecer la zona horaria en PHP?</p> {=date_default_timezone_set ####[html]<p>date_default_timezone_set() permite definir la zona horaria y debe ejecutarse antes de cualquier llamada a date().</p>}
+
+::P3 - Paso por referencia:: [html]<p>En la función aplicarOfertaFlash del archivo solucion.php, ¿qué efecto tiene el símbolo '&amp;' delante del parámetro $producto?</p><pre><code>function aplicarOfertaFlash(array &amp;$producto, float $porcentaje)\: void \{ /* ... */ \}</code></pre> {
+  =[html]Permite que la función modifique el array original pasado como argumento
+  ~[html]Copia el array en una variable local y lo modifica sin afectar al original
+  ~[html]Hace que $producto sea una constante dentro de la función
+  ~[html]Solo permite pasar valores escalares, no arrays
+ ####[html]<p>El &amp; indica paso por referencia, de modo que cualquier cambio dentro de la función afecta al array original.</p>
+}
+
+::T1 - Definición de superglobal:: [html]<p>En PHP, ¿qué es una superglobal?</p> {=Una variable predefinida accesible en cualquier ámbito del script ####[html]<p>Las superglobales, como $_GET, $_POST, $_SESSION, están disponibles en cualquier contexto sin necesidad de global.</p>}
+
+::T2 - Ámbito de variables:: [html]<p>¿Cuál de las siguientes afirmaciones es correcta respecto al ámbito de una variable declarada dentro de una función?</p> {
+  =[html]Solo es accesible dentro de esa función, a menos que se declare como global
+  ~[html]Es accesible en todo el script, incluso fuera de la función
+  ~[html]Se vuelve una superglobal automáticamente
+  ~[html]Puede ser usada en otras funciones sin declararla nuevamente
+ ####[html]<p>Las variables locales están limitadas al ámbito de la función; para usarlas fuera se necesita la palabra clave global.</p>
+}
+
+::T3 - Parámetros opcionales:: [html]<p>¿Cómo se declara un parámetro opcional con valor por defecto en la definición de una función en PHP?</p> {=Asignando un valor en la declaración, por ejemplo $param \= 0 ####[html]<p>Al asignar un valor en la firma de la función, el parámetro se vuelve opcional y tomará ese valor si no se pasa ninguno.</p>}
+
+::P1 - Posición de session_start:: [html]<p>En el script 'solucion.php' ¿Dónde debe situarse la llamada a session_start() para que sea válida?</p><pre><code>&lt;?php<br>session_start();<br>// ... resto del código ...<br>?&gt;</code></pre> {
+  =[html]Antes de cualquier salida HTML
+  ~[html]Después del primer echo
+  ~[html]Dentro de una función
+  ~[html]Al final del script
+ ####[html]<p>session_start() debe ejecutarse antes de que se envíe cualquier contenido al navegador, es decir, antes de cualquier salida HTML.</p>
+}
+
+::P2 - Zona horaria antes de date():: [html]<p>En 'solucion.php' la zona horaria se establece con date_default_timezone_set() antes de usar la función date().</p> {T ####[html]<p>La zona horaria debe definirse antes de cualquier llamada a date() para evitar advertencias y obtener la hora correcta.</p>}
+
+::P3 - Paso por referencia:: [html]<p>En la función aplicarOfertaFlash, el parámetro que permite modificar el producto original se declara con el símbolo ____.</p><pre><code>function aplicarOfertaFlash(array &amp;$producto, float $porcentaje)\: void \{ /* ... */ \}</code></pre> {=& ####[html]<p>El símbolo '&amp;' delante del nombre del parámetro indica paso por referencia, lo que permite modificar el array original.</p>}
+
+::T1 - Nombres de variables en PHP:: [html]<p>Según la Unidad 2, ¿Cuál de las siguientes afirmaciones sobre los nombres de variables en PHP es correcta?</p> {
+  ~[html]Pueden iniciar con un número
+  =[html]Deben iniciar con el signo $
+  ~[html]No pueden contener guión bajo (_)
+  ~[html]Son insensibles a mayúsculas y minúsculas
+ ####[html]<p>Todas las variables en PHP deben comenzar con el signo $ y pueden contener letras, números y guiones bajos, respetando mayúsculas y minúsculas.</p>
+}
+
+::T2 - PHP es compilado:: [html]<p>PHP es un lenguaje compilado que genera código máquina antes de su ejecución.</p> {F ####[html]<p>PHP es un lenguaje interpretado (aunque puede usar opcode caches), no genera código máquina directamente antes de ejecutarse.</p>}
+
+::T3 - Contenido de $_SERVER:: [html]<p>En PHP, la superglobal $_SERVER contiene información sobre ____ y el entorno de ejecución.</p> {=el servidor y la petición ####[html]<p>$_SERVER almacena datos del servidor web y de la petición HTTP actual, como nombre del host, script ejecutado, etc.</p>}

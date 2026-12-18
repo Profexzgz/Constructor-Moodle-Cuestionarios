@@ -1,46 +1,49 @@
-# 📝 Constructor Moodle Cuestionarios
+# 📝 Constructor Moodle Cuestionarios (Extensión Chrome)
 
-Extensión de Chrome (Manifest V3) diseñada para **FP Virtual Aragón** que permite generar, gestionar, exportar e imprimir bancos de preguntas para Moodle desde el panel lateral del navegador.
+Extensión de Chrome (Panel Lateral / Side Panel) para generar exámenes y cuestionarios para **Moodle** a partir de apuntes (PDF, Markdown, texto) y archivos de código (`.php`, `.js`, `.sql`, `.html`, `.css`) usando IA gratuita (**Groq** o **Google Gemini**), con vista previa estilo examen real, edición, exportación compatible y creación guiada en Moodle.
 
-## 🚀 Características principales
+**Versión actual:** `v1.7`
 
-- **Exportación a PDF por categorías de Moodle (`question/edit.php`):**
-  - Escanea y lista automáticamente las categorías disponibles en el Banco de preguntas.
-  - Detecta y deja preseleccionada únicamente la categoría que tienes filtrada en pantalla.
-  - Extrae el contenido completo (enunciados, opciones y código) mediante la vista previa de Moodle (`preview.php`).
-  - Incluye opción para **mostrar u ocultar la respuesta correcta** en el PDF generado.
-  - Genera una vista limpia lista para imprimir o guardar en PDF con salto de página por categoría.
-- **Generación de preguntas desde PDFs/TXTs:**
-  - Carga múltiple de documentos de la unidad con extracción de texto local (`pdf.js` propio, con soporte para PDFs comprimidos `FlateDecode`).
-  - Detección automática de bloques de código (**PHP**, **JavaScript** y **SQL**).
-  - Compatible con tipos de pregunta de Moodle: **Opción múltiple**, **Verdadero/Falso**, **Respuesta corta**, **Emparejamiento** y **Cloze (rellenar huecos)**.
-  - Modo de mezcla aleatoria y motor IA opcional (OpenAI o endpoint compatible).
-- **Exportación a Moodle XML (`.xml`):**
-  - Descarga las preguntas generadas localmente en formato estándar de Moodle para importarlas en bloque desde *Banco de preguntas → Importar*.
-- **Diagnóstico técnico integrado:**
-  - Consola de logs en tiempo real con captura automática de errores de JavaScript/promesas y descarga de informe técnico (`.txt`).
+---
 
-## 📁 Estructura del proyecto
+## ✨ Novedades y mejoras incluidas
 
-- `manifest.json` — Configuración de la extensión (Manifest V3 y permisos de `sidePanel`, `scripting`, `storage`).
-- `background.js` — Service worker para abrir el panel lateral y gestionar peticiones opcionales a la API de IA.
-- `sidepanel.html` — Interfaz del panel lateral (pestañas *Generar Test* y *Banco / PDF*).
-- `sidepanel.js` — Lógica de escaneo de categorías, extracción de vistas previas/respuestas correctas, generación local y exportación XML/PDF.
-- `pdf.js` — Extractor local ligero de texto para archivos PDF (soporta descompresión nativa con `DecompressionStream`).
-- `versiones.js` — Historial de versiones de la extensión.
+* **Control total por archivo:** Al cargar varios apuntes o scripts, puedes indicar para **cada archivo**:
+  * El número exacto de preguntas a generar.
+  * El enfoque: **Teoría** (conceptual, sin código) o **Código** (práctico, con bloques de código).
+* **Regla anti-trivialidad:** El prompt prohíbe preguntas de relleno sobre datos arbitrarios de negocio (ej.: valor del IVA, precios o códigos de ejemplo) y obliga a evaluar sintaxis, lógica y conceptos reales.
+* **Vista Examen Moodle + Editor interactivo (`preview.html`):**
+  * Previsualización fiel al aspecto de un examen real de Moodle (enunciado, código, opciones, respuesta correcta y retroalimentación).
+  * **Modo Edición** para modificar títulos, enunciados, código, opciones y retroalimentación.
+  * **Borrar** cualquier pregunta al instante.
+  * **Sustituir por nueva** con IA eligiendo: **archivo de origen**, **enfoque (Teoría / Código)** y **tipo de pregunta** (`multichoice`, `truefalse`, `shortanswer`, `matching` o `cloze`).
+* **Exportación dual compatible con Moodle:**
+  * **Moodle XML (`.xml`)** listo para importar con formato HTML y bloques de código.
+  * **Formato GIFT en `[html]` (`.gift`)**: escapa caracteres especiales y convierte los saltos de línea internos en `<br>` para evitar que el código rompa el archivo al importarlo.
+* **Flujo guiado para subir y crear en Moodle:**
+  * Valor por defecto `Test-UT0X-` en *Categoría / Unidad*.
+  * Botón **1. Importar Preguntas al Banco** que exporta el XML y abre la pantalla de importación del curso activo.
+  * Escáner **🔍 Leer Secciones** que detecta los temas/secciones del curso en Moodle y los carga en un desplegable.
+  * Botón **2. Crear Cuestionario en Sección** que abre el formulario de nuevo cuestionario en la sección elegida y **autorrellena el nombre** con el título de *Categoría / Unidad*.
+* **Utilidades de Banco / PDF:** Escáner de categorías del Banco de preguntas de Moodle y generación de PDF, más consola de diagnóstico técnico y descarga de logs.
 
-## 🛠️ Instalación en Google Chrome
+---
 
-1. Clona o descarga este repositorio en tu equipo.
-2. Abre Google Chrome y ve a `chrome://extensions/`.
+## 🚀 Instalación en Chrome
+
+1. Clona o descarga este repositorio en una carpeta local.
+2. Abre `chrome://extensions/` en Chrome.
 3. Activa el **Modo de desarrollador** (esquina superior derecha).
-4. Pulsa en **Cargar descomprimida** y selecciona la carpeta del proyecto.
-5. Fija el icono de **Constructor Moodle Cuestionarios** en la barra de herramientas.
+4. Pulsa **Cargar descomprimida** y selecciona la carpeta de la extensión.
+5. Después de cualquier cambio en los archivos, pulsa **Recargar (↻)** en la tarjeta de la extensión.
 
-## 📌 Uso rápido (PDF por categorías de Moodle)
+---
 
-1. Abre el **Banco de preguntas** de tu curso en Moodle (`question/edit.php`).
-2. Haz clic en el icono de la extensión para abrir el panel lateral.
-3. Ve a la pestaña **Banco / PDF** y pulsa **Leer Categorías de Moodle**.
-4. Marca las categorías que quieras incluir (la activa ya aparecerá marcada) y elige si deseas **Incluir respuesta correcta en el PDF**.
-5. Pulsa **Generar PDF (Categorías Seleccionadas)**.
+## 🛠️ Estructura de archivos
+
+* `manifest.json` — Configuración de la extensión (Manifest V3).
+* `background.js` — Comunicación con las APIs de IA (Groq / Gemini).
+* `sidepanel.html` / `sidepanel.js` — Panel lateral principal (carga de archivos, configuración, prompt, exportación y utilidades de Moodle).
+* `preview.html` / `preview.js` — Vista Examen Moodle, edición, borrado y sustitución de preguntas.
+* `pdf.js` — Extracción local de texto desde archivos PDF.
+* `versiones.js` — Control de versiones interno.

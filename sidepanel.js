@@ -1,5 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const APP_VERSION = (typeof EXTENSION_VERSION_DATA !== 'undefined') ? EXTENSION_VERSION_DATA.current : '1.1';
+  const APP_VERSION = '2.0';
+  const DEFAULT_GROQ_KEY = '';
+
   const versionBadge = document.getElementById('appVersion');
   if (versionBadge) versionBadge.innerText = `v${APP_VERSION}`;
 
@@ -13,9 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function log(msg, type = 'info') {
     const iso = new Date().toISOString();
     const shortTime = new Date().toLocaleTimeString().split(' ')[0];
-    const line = `[${iso}] [${type.toUpperCase()}] ${msg}`;
-    logHistory.push(line);
-
+    logHistory.push(`[${iso}] [${type.toUpperCase()}] ${msg}`);
     if (debugLog) {
       const entry = document.createElement('div');
       entry.className = `log-entry ${type === 'err' ? 'log-err' : type === 'ok' ? 'log-ok' : ''}`;
@@ -25,49 +25,133 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Captura global de errores no controlados para que siempre aparezcan en el log
-  window.addEventListener('error', (e) => {
-    log(`JS ERROR: ${e.message} (línea ${e.lineno}, col ${e.colno})`, 'err');
-  });
-  window.addEventListener('unhandledrejection', (e) => {
-    log(`PROMISE ERROR: ${e.reason?.message || e.reason}`, 'err');
-  });
+  window.addEventListener('error', (e) => log(`JS ERROR: ${e.message} (línea ${e.lineno})`, 'err'));
+  window.addEventListener('unhandledrejection', (e) => log(`PROMISE ERROR: ${e.reason?.message || e.reason}`, 'err'));
 
   function escapeHtml(str = '') {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
+
+  function anonymizePersonalData(text = '') {
+    return String(text)
+      .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[EMAIL_ELIMINADO]')
+      .replace(/\b[XYZ]?\d{7,8}[A-Za-z]\b/g, '[DNI_ELIMINADO]')
+      .replace(/(?:\+34[\s.-]?)?[6789]\d{2}[\s.-]?\d{3}[\s.-]?\d{3}\b/g, '[TEL_ELIMINADO]')
+      .replace(/^\s*(autor|author|alumn[oa]|nombre|apellidos|estudiante|entregado por|realizado por)\s*[:=-].*$/gim, '$1: [DATO_ELIMINADO]');
+  }
+
+  function parseAiJson(rawContent = '') {
+    let cleaned = String(rawContent)
+      .replace(/```json|```/gi, '')
+      .trim();
+
+    try {
+      return JSON.parse(cleaned);
+    } catch {}
+
+    const firstBracket = cleaned.indexOf('[');
+    const lastBracket = cleaned.lastIndexOf(']');
+    if (firstBracket !== -1 && lastBracket > firstBracket) {
+      cleaned = cleaned.slice(firstBracket, lastBracket + 1);
+      try {
+        return JSON.parse(cleaned);
+      } catch {}
+    }
+
+    cleaned = cleaned.replace(/,\s*([}\]])/g, '$1');
+    return JSON.parse(cleaned);
+  }
+
+  function saveDocsToStorage() {
+    chrome.storage.local.set({
+      loadedDocs: loadedDocs.map((d) => ({
+        name: d.name,
+        text: d.text.slice(0, 12000),
+        langs: d.langs,
+        count: d.count,
+        focus: ['code', 'practice'].includes(d.focus) ? d.focus : 'theory'
+      }))
+    });
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.storedQuestions) {
+      storedQuestions = Array.isArray(changes.storedQuestions.newValue) ? changes.storedQuestions.newValue : [];
+      renderBank();
+      log(`Banco actualizado desde Vista Examen (${storedQuestions.length} preguntas).`, 'ok');
+    }
+  });
 
   log(`Iniciado Constructor Moodle Cuestionarios v${APP_VERSION}`, 'ok');
 
-  chrome.storage.local.get(['storedQuestions', 'aiUrl', 'aiKey', 'aiModel'], (res) => {
-    if (Array.isArray(res.storedQuestions)) storedQuestions = res.storedQuestions;
-    const aiUrlEl = document.getElementById('aiUrl');
-    const aiKeyEl = document.getElementById('aiKey');
-    const aiModelEl = document.getElementById('aiModel');
-    if (res.aiUrl && aiUrlEl) aiUrlEl.value = res.aiUrl;
-    if (res.aiKey && aiKeyEl) aiKeyEl.value = res.aiKey;
-    if (res.aiModel && aiModelEl) aiModelEl.value = res.aiModel;
-    log(`Storage cargado: ${storedQuestions.length} preguntas locales.`);
-    renderBank();
+  const defaultGradeEl = document.getElementById('defaultGrade');
+  const chkPenaltyEl = document.getElementById('chkPenalty');
+  const penaltyPercentEl = document.getElementById('penaltyPercent');
+
+  function syncPenaltyInput() {
+    if (penaltyPercentEl && chkPenaltyEl) {
+      penaltyPercentEl.disabled = !chkPenaltyEl.checked;
+    }
+  }
+
+  chrome.storage.local.get(
+    ['storedQuestions', 'loadedDocs', 'aiProvider', 'aiKey', 'aiModel', 'defaultGrade', 'enablePenalty', 'penaltyPercent'],
+    (res) => {
+      if (Array.isArray(res.storedQuestions)) storedQuestions = res.storedQuestions;
+      if (Array.isArray(res.loadedDocs)) loadedDocs = res.loadedDocs;
+
+      const providerEl = document.getElementById('aiProvider');
+      const keyEl = document.getElementById('aiKey');
+      const modelEl = document.getElementById('aiModel');
+
+      if (providerEl) providerEl.value = res.aiProvider || 'groq';
+      if (keyEl) keyEl.value = res.aiKey || DEFAULT_GROQ_KEY;
+      if (modelEl) modelEl.value = res.aiModel || 'openai/gpt-oss-120b';
+
+      if (defaultGradeEl && res.defaultGrade !== undefined) defaultGradeEl.value = res.defaultGrade;
+      if (chkPenaltyEl) chkPenaltyEl.checked = Boolean(res.enablePenalty);
+      if (penaltyPercentEl && res.penaltyPercent !== undefined) penaltyPercentEl.value = res.penaltyPercent;
+      syncPenaltyInput();
+
+      if (!res.aiKey) {
+        chrome.storage.local.set({ aiProvider: 'groq', aiKey: DEFAULT_GROQ_KEY, aiModel: 'openai/gpt-oss-120b' });
+      }
+      log(`Storage cargado: ${storedQuestions.length} preguntas locales, ${loadedDocs.length} archivos.`);
+      renderFileList();
+      renderBank();
+    }
+  );
+
+  defaultGradeEl?.addEventListener('change', (e) => {
+    chrome.storage.local.set({ defaultGrade: Math.max(0.25, parseFloat(e.target.value) || 1) });
+  });
+  chkPenaltyEl?.addEventListener('change', (e) => {
+    syncPenaltyInput();
+    chrome.storage.local.set({ enablePenalty: Boolean(e.target.checked) });
+  });
+  penaltyPercentEl?.addEventListener('change', (e) => {
+    chrome.storage.local.set({ penaltyPercent: Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)) });
   });
 
-  // Control de pestañas
+  document.getElementById('aiProvider')?.addEventListener('change', (e) => chrome.storage.local.set({ aiProvider: e.target.value }));
+  document.getElementById('aiKey')?.addEventListener('change', (e) => {
+    chrome.storage.local.set({ aiKey: e.target.value.trim() });
+    log('API Key guardada en storage.');
+  });
+  document.getElementById('aiModel')?.addEventListener('change', (e) => chrome.storage.local.set({ aiModel: e.target.value }));
+
+  // Pestañas
   document.querySelectorAll('.tab').forEach((tab) => {
     tab.addEventListener('click', () => {
       document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
       document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
       tab.classList.add('active');
-      const targetPanel = document.getElementById(tab.dataset.tab);
-      if (targetPanel) targetPanel.classList.add('active');
-      log(`Cambio de pestaña -> ${tab.innerText.trim()}`);
+      document.getElementById(tab.dataset.tab)?.classList.add('active');
     });
   });
 
   // =========================================================================
-  // 1. LECTURA DE CATEGORÍAS DE MOODLE (/question/edit.php)
+  // 1. CATEGORÍAS DE MOODLE
   // =========================================================================
   function updateCatCounter() {
     const checked = document.querySelectorAll('#moodleCatsList input[type="checkbox"]:checked').length;
@@ -80,34 +164,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const wrapAns = document.getElementById('wrapIncludeAnswers');
     const btnPrint = document.getElementById('btnPrintMoodleCats');
     if (!box || !btnPrint) return;
-
     box.style.display = 'block';
     if (wrapAns) wrapAns.style.display = 'flex';
     btnPrint.style.display = 'block';
-
     if (!moodleCategories.length) {
       box.innerHTML = '<span style="color:#94a3b8;">No se detectaron categorías.</span>';
       updateCatCounter();
       return;
     }
-
     const hasActive = moodleCategories.some((c) => c.isActive);
-    box.innerHTML = moodleCategories.map((cat, idx) => {
-      const checked = hasActive ? cat.isActive : (idx === 0);
-      return `
-        <div class="cat-item">
-          <input type="checkbox" id="mcat_${idx}" data-idx="${idx}" ${checked ? 'checked' : ''}>
-          <label for="mcat_${idx}">
-            ${escapeHtml(cat.name)}
-            ${cat.isActive ? '<span class="badge-active">ACTUAL</span>' : ''}
-          </label>
-        </div>
-      `;
-    }).join('');
-
-    box.querySelectorAll('input[type="checkbox"]').forEach((chk) => {
-      chk.addEventListener('change', updateCatCounter);
-    });
+    box.innerHTML = moodleCategories.map((cat, idx) => `
+      <div class="cat-item">
+        <input type="checkbox" id="mcat_${idx}" data-idx="${idx}" ${(hasActive ? cat.isActive : idx === 0) ? 'checked' : ''}>
+        <label for="mcat_${idx}">${escapeHtml(cat.name)} ${cat.isActive ? '<span class="badge-active">ACTUAL</span>' : ''}</label>
+      </div>
+    `).join('');
+    box.querySelectorAll('input[type="checkbox"]').forEach((c) => c.addEventListener('change', updateCatCounter));
     updateCatCounter();
   }
 
@@ -115,7 +187,6 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('#moodleCatsList input[type="checkbox"]').forEach((c) => { c.checked = true; });
     updateCatCounter();
   });
-
   document.getElementById('btnCatNone')?.addEventListener('click', () => {
     document.querySelectorAll('#moodleCatsList input[type="checkbox"]').forEach((c) => { c.checked = false; });
     updateCatCounter();
@@ -123,324 +194,67 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btnScanMoodleCats')?.addEventListener('click', () => {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      if (!tabs[0]) {
-        log('ERROR: No se encontró pestaña activa.', 'err');
-        return;
-      }
-
-      const tab = tabs[0];
-      log(`Escaneando categorías en: ${tab.url}`);
-
+      if (!tabs[0]) return log('ERROR: No se encontró pestaña activa.', 'err');
       chrome.scripting.executeScript({
-        target: { tabId: tab.id },
+        target: { tabId: tabs[0].id },
         func: () => {
           const url = new URL(window.location.href);
-          const courseId = url.searchParams.get('courseid') || '';
-
+          const courseId = url.searchParams.get('courseid') || url.searchParams.get('id') || '';
           let activeCatId = '';
           const filterParam = url.searchParams.get('filter');
           if (filterParam) {
             try {
-              const parsed = JSON.parse(filterParam);
-              const vals = parsed?.category?.values;
+              const vals = JSON.parse(filterParam)?.category?.values;
               if (Array.isArray(vals) && vals.length > 0) activeCatId = String(vals[0]);
             } catch {}
           }
-          if (!activeCatId && url.searchParams.get('cat')) {
-            activeCatId = String(url.searchParams.get('cat').split(',')[0]);
-          }
-
           const cats = [];
           const seen = new Set();
-
-          const selects = document.querySelectorAll(
-            'select#id_selectacategory, select[name="category"], select[data-field-name="category"], .filter-value select'
-          );
-
-          selects.forEach((sel) => {
+          document.querySelectorAll('select#id_selectacategory, select[name="category"], select[data-field-name="category"], .filter-value select').forEach((sel) => {
             Array.from(sel.options).forEach((opt) => {
               const rawVal = (opt.value || '').trim();
               const label = (opt.textContent || '').replace(/\s+/g, ' ').trim();
-              if (!rawVal || !label || label.toLowerCase().includes('seleccionar')) return;
               const catId = rawVal.split(',')[0];
-              if (!/^\d+$/.test(catId) || seen.has(catId)) return;
+              if (!/^\d+$/.test(catId) || seen.has(catId) || !label) return;
               seen.add(catId);
-              cats.push({
-                id: catId,
-                name: label,
-                isActive: activeCatId ? (catId === activeCatId) : Boolean(opt.selected)
-              });
+              cats.push({ id: catId, name: label, isActive: activeCatId ? (catId === activeCatId) : Boolean(opt.selected) });
             });
           });
-
-          if (cats.length === 0) {
-            const rows = document.querySelectorAll('#categoryquestions tbody tr');
-            if (rows.length > 0) {
-              cats.push({
-                id: activeCatId || 'current',
-                name: `Categoría visible en pantalla (${rows.length} preguntas)`,
-                isActive: true
-              });
-            }
-          }
-
-          return {
-            ok: true,
-            url: window.location.href,
-            courseId,
-            activeCatId,
-            categories: cats,
-            visibleRows: document.querySelectorAll('#categoryquestions tbody tr').length
-          };
+          return { url: window.location.href, courseId, activeCatId, categories: cats };
         }
       }).then((results) => {
         const res = results[0]?.result;
-        if (!res) {
-          log('ERROR: El script no devolvió datos desde Moodle.', 'err');
-          return;
-        }
-
-        activeMoodleTabInfo = {
-          url: res.url,
-          courseId: res.courseId,
-          activeCatId: res.activeCatId
-        };
+        if (!res) return;
+        activeMoodleTabInfo = { url: res.url, courseId: res.courseId, activeCatId: res.activeCatId };
         moodleCategories = res.categories || [];
-        log(`Moodle OK | courseId=${res.courseId || 'N/A'} | catActiva=${res.activeCatId || 'N/A'} | filas=${res.visibleRows} | categorías=${moodleCategories.length}`, 'ok');
-
-        if (!moodleCategories.length) {
-          log('No se detectaron categorías. Abre Banco de preguntas (question/edit.php).', 'err');
-          return;
-        }
+        log(`Moodle OK | courseId=${res.courseId || 'N/A'} | categorías=${moodleCategories.length}`, 'ok');
         renderMoodleCategories();
       }).catch((err) => log(`ERROR executeScript: ${err.message}`, 'err'));
     });
   });
 
   // =========================================================================
-  // 2. IMPRIMIR PDF POR CATEGORÍAS (CON OPCIÓN DE RESPUESTA CORRECTA)
+  // 2. LECTURA DE ARCHIVOS + TEORÍA / CÓDIGO / PRÁCTICA + BOTÓN X
   // =========================================================================
-  document.getElementById('btnPrintMoodleCats')?.addEventListener('click', () => {
-    const selectedIdxs = Array.from(document.querySelectorAll('#moodleCatsList input[type="checkbox"]:checked'))
-      .map((c) => parseInt(c.dataset.idx, 10));
-    const selectedCats = selectedIdxs.map((i) => moodleCategories[i]).filter(Boolean);
-    const includeAnswers = Boolean(document.getElementById('chkIncludeAnswers')?.checked);
+  function detectLanguages(text, fileName = '') {
+    const ext = fileName.toLowerCase().split('.').pop();
+    const langs = new Set();
+    if (['php', 'js', 'sql', 'html', 'css'].includes(ext)) langs.add(ext.toUpperCase());
+    if (/<\?php|\$[a-zA-Z_]\w*\s*=|\becho\s+/i.test(text)) langs.add('PHP');
+    if (/\b(const|let|var|function|console\.log|document\.querySelector|=>)\b/.test(text)) langs.add('JS');
+    if (/\b(SELECT\s+.+\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|CREATE\s+TABLE|WHERE\s+)/i.test(text)) langs.add('SQL');
+    return [...langs];
+  }
 
-    if (!selectedCats.length) {
-      log('Marca al menos 1 categoría para generar el PDF.', 'err');
-      return;
-    }
-
-    log(`Extrayendo ${selectedCats.length} categoría(s) | incluirRespuestas=${includeAnswers}...`);
-
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      if (!tabs[0]) {
-        log('ERROR: Pestaña activa no encontrada.', 'err');
-        return;
-      }
-
-      chrome.scripting.executeScript({
-        target: { tabId: tabs[0].id },
-        func: async (cats, courseId, withAnswers) => {
-          const sections = [];
-          const stats = { fetchedPreviews: 0, answersFound: 0, previewErrors: 0, missingId: 0 };
-
-          function cleanFormulation(el) {
-            el.querySelectorAll('script, style, .accesshide, .qtype_multichoice_clearchoice, .im-controls, a[href*="clearchoice"]').forEach((n) => n.remove());
-            el.querySelectorAll('legend').forEach((n) => n.remove());
-            return el.innerHTML;
-          }
-
-          for (const cat of cats) {
-            let doc = document;
-
-            if (cat.id !== 'current' && !cat.isActive && courseId) {
-              const filterObj = {
-                category: { name: 'category', jointype: 1, values: [parseInt(cat.id, 10)] }
-              };
-              const targetUrl = `${window.location.origin}/question/edit.php?courseid=${encodeURIComponent(courseId)}&filter=${encodeURIComponent(JSON.stringify(filterObj))}&qperpage=100`;
-              try {
-                const res = await fetch(targetUrl, { credentials: 'include' });
-                const html = await res.text();
-                doc = new DOMParser().parseFromString(html, 'text/html');
-              } catch (e) {
-                console.error('Error fetch categoría:', cat.id, e);
-              }
-            }
-
-            const rows = Array.from(doc.querySelectorAll('#categoryquestions tbody tr'));
-            const questions = [];
-
-            for (let i = 0; i < rows.length; i++) {
-              const tr = rows[i];
-
-              const nameEl = tr.querySelector(
-                '.questionname a, .questionname, td.questionname, a[href*="editquestion"], span.questionname'
-              );
-              let name = nameEl ? nameEl.innerText.replace(/\s+/g, ' ').trim() : '';
-
-              let qId = '';
-              const chk = tr.querySelector('input[type="checkbox"][name^="q"]');
-              if (chk) qId = chk.name.replace(/^q/, '');
-              if (!qId) {
-                const editLink = tr.querySelector('a[href*="id="]');
-                const m = editLink?.getAttribute('href')?.match(/[?&]id=(\d+)/);
-                if (m) qId = m[1];
-              }
-
-              let qHtml = '';
-              let correctAnswer = '';
-
-              if (qId) {
-                try {
-                  const prevUrl = `${window.location.origin}/question/bank/previewquestion/preview.php?id=${qId}&courseid=${encodeURIComponent(courseId)}`;
-                  const prevRes = await fetch(prevUrl, { credentials: 'include' });
-                  if (prevRes.ok) {
-                    const prevHtml = await prevRes.text();
-                    const prevDoc = new DOMParser().parseFromString(prevHtml, 'text/html');
-                    const qBox = prevDoc.querySelector('.que .formulation, .qtext');
-                    if (qBox) {
-                      qHtml = cleanFormulation(qBox);
-                      stats.fetchedPreviews++;
-                    }
-                    if (!name || name.toLowerCase() === 'editar pregunta') {
-                      const h = prevDoc.querySelector('.page-header-headings h1, h2');
-                      if (h) name = h.innerText.replace(/\s+/g, ' ').trim();
-                    }
-
-                    if (withAnswers) {
-                      const ra = prevDoc.querySelector('.rightanswer');
-                      if (ra) {
-                        correctAnswer = ra.innerText.replace(/\s+/g, ' ').trim();
-                      } else {
-                        const form = prevDoc.querySelector('form#responseform, form[action*="preview.php"]');
-                        const fillBtn =
-                          prevDoc.querySelector('input[name="fillcorrect"], button[name="fillcorrect"], input[name="fill"], button[name="fill"]') ||
-                          Array.from(prevDoc.querySelectorAll('input[type="submit"], button[type="submit"]'))
-                            .find((b) => /rellenar|fill/i.test((b.value || '') + ' ' + (b.innerText || '')));
-
-                        if (form && fillBtn) {
-                          const fd = new FormData(form);
-                          if (fillBtn.name) fd.set(fillBtn.name, fillBtn.value || '1');
-                          const actionUrl = form.getAttribute('action')
-                            ? new URL(form.getAttribute('action'), prevUrl).href
-                            : prevUrl;
-
-                          const resFill = await fetch(actionUrl, {
-                            method: 'POST',
-                            body: fd,
-                            credentials: 'include'
-                          });
-                          if (resFill.ok) {
-                            const fillHtml = await resFill.text();
-                            const fillDoc = new DOMParser().parseFromString(fillHtml, 'text/html');
-                            const qBoxFilled = fillDoc.querySelector('.que .formulation, .qtext');
-                            if (qBoxFilled) {
-                              qHtml = cleanFormulation(qBoxFilled);
-                            }
-
-                            const checkedInputs = Array.from(fillDoc.querySelectorAll('.que .answer input:checked'));
-                            if (checkedInputs.length > 0) {
-                              const labels = checkedInputs.map((inp) => {
-                                const lbl = (inp.id ? fillDoc.querySelector(`label[for="${inp.id}"]`) : null) || inp.closest('div, p, li');
-                                return lbl ? lbl.innerText.replace(/\s+/g, ' ').trim() : '';
-                              }).filter(Boolean);
-                              if (labels.length > 0) correctAnswer = labels.join(' | ');
-                            }
-
-                            if (!correctAnswer) {
-                              const raFill = fillDoc.querySelector('.rightanswer');
-                              if (raFill) correctAnswer = raFill.innerText.replace(/\s+/g, ' ').trim();
-                            }
-                          }
-                        }
-                      }
-                      if (correctAnswer) stats.answersFound++;
-                    }
-                  } else {
-                    stats.previewErrors++;
-                  }
-                } catch {
-                  stats.previewErrors++;
-                }
-              } else {
-                stats.missingId++;
-              }
-
-              if (!name || name.toLowerCase() === 'editar pregunta') name = `Pregunta ${i + 1}`;
-              if (!qHtml) {
-                const qTextEl = tr.querySelector('.questiontext');
-                qHtml = qTextEl ? qTextEl.innerHTML : '<em>(No se pudo extraer el enunciado)</em>';
-              }
-
-              questions.push({ name, qId, qHtml, correctAnswer });
-            }
-
-            sections.push({ category: cat.name, id: cat.id, questions });
-          }
-
-          return { ok: true, sections, stats };
-        },
-        args: [selectedCats, activeMoodleTabInfo.courseId, includeAnswers]
-      }).then((results) => {
-        const res = results[0]?.result;
-        if (!res || !res.sections) {
-          log('ERROR: No se pudieron leer las preguntas de Moodle.', 'err');
-          return;
-        }
-
-        const totalQ = res.sections.reduce((acc, s) => acc + s.questions.length, 0);
-        log(`OK | preguntas=${totalQ} | previews=${res.stats.fetchedPreviews} | respuestas=${res.stats.answersFound} | errPreview=${res.stats.previewErrors}`, 'ok');
-
-        const htmlSections = res.sections.map((sec, sIdx) => `
-          <section style="${sIdx > 0 ? 'break-before:page;page-break-before:always;' : ''}">
-            <h1 style="color:#1e40af;border-bottom:2px solid #cbd5e1;padding-bottom:6px;">${escapeHtml(sec.category)} (${sec.questions.length})</h1>
-            ${sec.questions.length === 0
-              ? '<p style="color:#64748b;">No se encontraron preguntas en esta categoría.</p>'
-              : sec.questions.map((q, qIdx) => `
-                <div style="border:1px solid #cbd5e1;border-radius:6px;padding:12px;margin-bottom:12px;break-inside:avoid;">
-                  <div style="font-size:12px;color:#1e40af;font-weight:bold;margin-bottom:6px;">${qIdx + 1}. ${escapeHtml(q.name)}</div>
-                  <div style="font-size:13px;line-height:1.5;">${q.qHtml}</div>
-                  ${includeAnswers && q.correctAnswer
-                    ? `<div style="margin-top:8px;padding:6px 8px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:4px;font-size:12px;color:#065f46;"><strong>Respuesta correcta:</strong> ${escapeHtml(q.correctAnswer)}</div>`
-                    : ''}
-                </div>
-              `).join('')}
-          </section>
-        `).join('');
-
-        const fullHtml = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Preguntas Moodle por Categorías</title>
-          <style>
-            body{font-family:system-ui,sans-serif;max-width:860px;margin:20px auto;padding:0 16px;color:#0f172a;}
-            pre, code{background:#f1f5f9;padding:4px 6px;border-radius:4px;overflow-x:auto;}
-            fieldset{border:none;padding:0;margin:8px 0 0 0;}
-            .answer > div{display:flex;align-items:flex-start;gap:6px;margin:4px 0;}
-            .answer > div p{margin:0;}
-            .answernumber{font-weight:600;margin-right:4px;}
-          </style></head>
-          <body>${htmlSections}<script>window.onload=()=>setTimeout(()=>window.print(),300);</script></body></html>`;
-
-        chrome.tabs.create({ url: URL.createObjectURL(new Blob([fullHtml], { type: 'text/html;charset=utf-8' })) });
-      }).catch((err) => log(`ERROR generando PDF de categorías: ${err.message}`, 'err'));
-    });
-  });
-
-  // =========================================================================
-  // 3. LECTURA DE PDFs / TXT Y DETECCIÓN DE CÓDIGO (PHP, JS, SQL)
-  // =========================================================================
-  function detectLanguages(text) {
-    const langs = [];
-    if (/<\?php|\$[a-zA-Z_]\w*\s*=|\becho\s+/i.test(text)) langs.push('PHP');
-    if (/\b(const|let|var|function|console\.log|document\.querySelector|=>)\b/.test(text)) langs.push('JS');
-    if (/\b(SELECT\s+.+\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|CREATE\s+TABLE|WHERE\s+)/i.test(text)) langs.push('SQL');
-    return langs;
+  function syncTotalFromFiles() {
+    if (!loadedDocs.length) return;
+    const total = loadedDocs.reduce((sum, d) => sum + (parseInt(d.count, 10) || 0), 0);
+    const numEl = document.getElementById('numQuestions');
+    if (numEl && total > 0) numEl.value = total;
   }
 
   document.getElementById('pdfInput')?.addEventListener('change', async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-
-    for (const file of files) {
+    for (const file of Array.from(e.target.files || [])) {
       let text = '';
       if (file.name.toLowerCase().endsWith('.pdf')) {
         const buf = await file.arrayBuffer();
@@ -448,11 +262,22 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         text = await file.text();
       }
-      const langs = detectLanguages(text);
-      loadedDocs.push({ name: file.name, text: text.slice(0, 18000), langs });
+      const langs = detectLanguages(text, file.name);
+      const isCodeFile = /\.(php|js|sql|html|css)$/i.test(file.name);
+      loadedDocs.push({
+        name: file.name,
+        text: text.slice(0, 18000),
+        langs,
+        count: 3,
+        focus: isCodeFile ? 'code' : 'theory'
+      });
       log(`Archivo cargado: ${file.name} (${text.length} chars${langs.length ? ' · ' + langs.join(', ') : ''})`, 'ok');
     }
+    e.target.value = '';
+    saveDocsToStorage();
     renderFileList();
+    syncTotalFromFiles();
+    updatePromptBox();
   });
 
   function renderFileList() {
@@ -462,127 +287,207 @@ document.addEventListener('DOMContentLoaded', () => {
       box.innerHTML = '<span style="color:#94a3b8;">No hay archivos cargados todavía.</span>';
       return;
     }
-    box.innerHTML = loadedDocs.map((d) => `
-      <div class="file-item" style="justify-content:space-between;">
-        <span>${escapeHtml(d.name)}</span>
-        <span>${d.langs.map((l) => `<span class="badge-code">${l}</span>`).join('')}</span>
+    box.innerHTML = loadedDocs.map((d, idx) => `
+      <div class="file-item" style="flex-direction:column; align-items:stretch; gap:4px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <span class="file-name">${escapeHtml(d.name)} ${d.langs.map((l) => `<span class="badge-code">${l}</span>`).join('')}</span>
+          <button type="button" class="doc-remove" data-idx="${idx}" title="Quitar archivo" style="border:none; background:#fee2e2; color:#b91c1c; font-weight:700; font-size:10px; line-height:1; padding:2px 5px; border-radius:4px; cursor:pointer; flex-shrink:0;">✕</button>
+        </div>
+        <div class="file-controls" style="justify-content:space-between;">
+          <select class="doc-focus" data-idx="${idx}" style="font-size:10px; padding:2px 4px; border:1px solid #cbd5e1; border-radius:4px;">
+            <option value="theory" ${d.focus !== 'code' && d.focus !== 'practice' ? 'selected' : ''}>Teoría</option>
+            <option value="code" ${d.focus === 'code' ? 'selected' : ''}>Código</option>
+            <option value="practice" ${d.focus === 'practice' ? 'selected' : ''}>Práctica (anon.)</option>
+          </select>
+          <span style="display:flex; align-items:center; gap:4px;">
+            <span style="font-size:10px;color:#64748b;">Preg:</span>
+            <input type="number" class="input-sm doc-count" data-idx="${idx}" min="0" max="30" value="${d.count}" style="width:42px;">
+          </span>
+        </div>
       </div>
     `).join('');
+
+    box.querySelectorAll('.doc-remove').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        const i = Number(e.target.dataset.idx);
+        const removedName = loadedDocs[i]?.name || 'archivo';
+        loadedDocs.splice(i, 1);
+        saveDocsToStorage();
+        renderFileList();
+        syncTotalFromFiles();
+        updatePromptBox();
+        log(`Archivo eliminado: ${removedName}`);
+      });
+    });
+
+    box.querySelectorAll('.doc-count').forEach((inp) => {
+      inp.addEventListener('input', (e) => {
+        const i = Number(e.target.dataset.idx);
+        loadedDocs[i].count = Math.max(0, parseInt(e.target.value, 10) || 0);
+        saveDocsToStorage();
+        syncTotalFromFiles();
+        updatePromptBox();
+      });
+    });
+
+    box.querySelectorAll('.doc-focus').forEach((sel) => {
+      sel.addEventListener('change', (e) => {
+        const i = Number(e.target.dataset.idx);
+        loadedDocs[i].focus = e.target.value;
+        saveDocsToStorage();
+        updatePromptBox();
+        if (e.target.value === 'practice') {
+          log(`"${loadedDocs[i].name}" marcado como Práctica: se anonimizarán datos personales antes de enviar.`, 'ok');
+        }
+      });
+    });
   }
 
   document.getElementById('btnClearFiles')?.addEventListener('click', () => {
     loadedDocs = [];
+    saveDocsToStorage();
     const input = document.getElementById('pdfInput');
     if (input) input.value = '';
     renderFileList();
-    log('Lista de PDFs vaciada.');
+    log('Lista de archivos vaciada.');
   });
 
   // =========================================================================
-  // 4. GENERACIÓN LOCAL DE PREGUNTAS Y EXPORTACIÓN XML / PDF
+  // 3. CONSTRUCTOR DE PROMPT
   // =========================================================================
   function getSelectedTypes() {
     return Array.from(document.querySelectorAll('.qtype:checked')).map((c) => c.value);
   }
 
-  function shuffle(arr) {
-    return [...arr].sort(() => Math.random() - 0.5);
+  function buildDefaultPrompt() {
+    const types = getSelectedTypes();
+    const randomOrder = Boolean(document.getElementById('chkRandomOrder')?.checked);
+    const hasPractice = loadedDocs.some((d) => d.focus === 'practice');
+    const numTotal = loadedDocs.length
+      ? loadedDocs.reduce((s, d) => s + (parseInt(d.count, 10) || 0), 0)
+      : (parseInt(document.getElementById('numQuestions')?.value, 10) || 5);
+
+    const distributionText = loadedDocs.length
+      ? 'DISTRIBUCIÓN OBLIGATORIA POR ARCHIVO Y ENFOQUE:\n' + loadedDocs.map((d) => {
+          const label = d.focus === 'code'
+            ? 'SOLO PROGRAMACIÓN / CÓDIGO'
+            : d.focus === 'practice'
+              ? 'PRÁCTICA DE ALUMNO ANONIMIZADA (ignora cualquier dato personal)'
+              : 'SOLO TEORÍA (sin bloques de código)';
+          return `- Exactamente ${d.count} pregunta(s) de "${d.name}" -> enfoque: ${label}.`;
+        }).join('\n')
+      : '';
+
+    const privacyRule = hasPractice
+      ? `\nPRIVACIDAD (OBLIGATORIO): algunos archivos son prácticas de alumnado. Ignora y elimina por completo nombres, apellidos, correos, DNI/NIE, teléfonos o cualquier dato personal; no los incluyas en enunciados, código ni retroalimentación.`
+      : '';
+
+    const antiTriviaRule = `REGLA ESTRICTA DE CALIDAD (PROHIBIDO):
+- NO preguntes nunca por datos arbitrarios de negocio o valores numéricos de ejemplo (ej.: NO preguntes cuál es el valor de la constante IVA, ni el precio de un producto, ni nombres de artículos como HW-01).
+- Evalúa SIEMPRE conocimientos reales de la asignatura: sintaxis, alcance de variables, paso por referencia, superglobales, sesiones, estructuras de control, funciones o conceptos teóricos del temario.
+- IMPORTANTE PARA JSON VÁLIDO: dentro de los textos y del campo "code" usa comillas simples (') o escapa correctamente las comillas dobles (\\") para que el JSON sea 100% válido.${privacyRule}`;
+
+    const combinedText = loadedDocs
+      .map((d) => {
+        const safeText = d.focus === 'practice' ? anonymizePersonalData(d.text) : d.text;
+        return `--- ARCHIVO: ${d.name} ---\n${safeText}`;
+      })
+      .join('\n\n');
+
+    return `Genera exactamente ${numTotal} preguntas de examen en español para Moodle basadas en estos archivos.
+${antiTriviaRule}
+${distributionText}
+Tipos permitidos: ${types.join(', ')}.
+Orden aleatorio de tipos: ${randomOrder ? 'sí' : 'no'}.
+
+Devuelve ÚNICAMENTE un array JSON válido donde cada objeto tenga:
+- "type": uno de [${types.map((t) => `"${t}"`).join(', ')}]
+- "focus": "theory", "code" o "practice" según el enfoque indicado para cada archivo
+- "name": título corto (ej. "P1 - Alcance de variables")
+- "question": enunciado claro
+- "code": fragmento de código real o null
+- "options": para "multichoice", array de 4 objetos {"text":"...","fraction":100 o 0}
+- "answer": para "truefalse" (boolean), para "shortanswer" o "cloze" (string)
+- "pairs": para "matching", array de objetos {"sub":"...","ans":"..."}
+- "feedback": explicación breve
+
+CONTENIDO:
+${combinedText.slice(0, 14000)}`;
   }
 
-  function generateLocalQuestions(combinedText, langs, types, count, randomOrder) {
-    const sentences = combinedText
-      .split(/(?<=[.!?])\s+/)
-      .map((s) => s.trim())
-      .filter((s) => s.length > 35 && s.length < 180);
-
-    const results = [];
-    const pool = [...types];
-    const codeTemplates = {
-      PHP: [{
-        type: 'multichoice',
-        name: 'Salida PHP - Variable',
-        question: '¿Qué salida producirá el siguiente fragmento de PHP?',
-        code: '<?php\n$x = 10;\n$y = "5";\necho $x + $y;\n?>',
-        options: [
-          { text: '15', fraction: 100 },
-          { text: '105', fraction: 0 },
-          { text: 'Error fatal', fraction: 0 },
-          { text: '$x + $y', fraction: 0 }
-        ],
-        feedback: 'En PHP el operador + realiza suma numérica.'
-      }],
-      JS: [{
-        type: 'multichoice',
-        name: 'Salida JS - Array length',
-        question: '¿Qué mostrará la consola al ejecutar este código JavaScript?',
-        code: 'const nums = [1, 2, 3];\nconsole.log(nums.length);',
-        options: [
-          { text: '3', fraction: 100 },
-          { text: '2', fraction: 0 },
-          { text: 'undefined', fraction: 0 },
-          { text: '4', fraction: 0 }
-        ],
-        feedback: 'length devuelve el número de elementos del array.'
-      }],
-      SQL: [{
-        type: 'cloze',
-        name: 'Rellenar hueco SQL - WHERE',
-        question: 'Completa la cláusula SQL que falta para filtrar las filas:',
-        code: 'SELECT nombre FROM alumnos\n{1:SHORTANSWER:=WHERE} nota >= 5;',
-        answer: 'WHERE',
-        feedback: 'WHERE se utiliza para filtrar registros según una condición.'
-      }]
-    };
-
-    for (let i = 0; i < count; i++) {
-      const qType = randomOrder ? pool[Math.floor(Math.random() * pool.length)] : pool[i % pool.length];
-      const lang = langs.length ? langs[i % langs.length] : null;
-      if (lang && codeTemplates[lang] && i < langs.length * 2) {
-        const tpl = codeTemplates[lang][i % codeTemplates[lang].length];
-        results.push({ ...tpl, id: `Q_${Date.now()}_${i}`, name: `${tpl.name} (${i + 1})`, lang });
-        continue;
-      }
-
-      const base = sentences[i % (sentences.length || 1)] || 'Contenido técnico de la unidad.';
-      const words = base.split(/\s+/).filter((w) => w.length > 4);
-      const keyword = (words[Math.floor(words.length / 2)] || 'concepto').replace(/[.,;:()]/g, '');
-
-      if (qType === 'truefalse') {
-        results.push({ id: `Q_${Date.now()}_${i}`, type: 'truefalse', name: `VF - P${i + 1}`, question: `Según los apuntes: "${base}"`, answer: true, feedback: 'Afirmación extraída del temario.' });
-      } else if (qType === 'shortanswer') {
-        results.push({ id: `Q_${Date.now()}_${i}`, type: 'shortanswer', name: `Corta - P${i + 1}`, question: `Escribe el término que falta: "${base.replace(keyword, '______')}"`, answer: keyword, feedback: `Término correcto: ${keyword}` });
-      } else if (qType === 'cloze') {
-        results.push({ id: `Q_${Date.now()}_${i}`, type: 'cloze', name: `Cloze - P${i + 1}`, question: `Rellena el hueco:\n"${base.replace(keyword, `{1:SHORTANSWER:=${keyword}}`)}"`, answer: keyword, feedback: `Palabra correcta: ${keyword}` });
-      } else if (qType === 'matching') {
-        results.push({ id: `Q_${Date.now()}_${i}`, type: 'matching', name: `Emparejar - P${i + 1}`, question: 'Relaciona cada lenguaje con su función principal:', pairs: [{ sub: 'PHP', ans: 'Ejecución en el servidor' }, { sub: 'JavaScript', ans: 'Interactividad en el cliente' }, { sub: 'SQL', ans: 'Consulta de bases de datos' }], feedback: 'Emparejamiento básico de desarrollo web.' });
-      } else {
-        results.push({ id: `Q_${Date.now()}_${i}`, type: 'multichoice', name: `Opción múltiple - P${i + 1}`, question: `Completa correctamente:\n"${base.replace(keyword, '______')}"`, options: shuffle([{ text: keyword, fraction: 100 }, { text: 'Ninguna de las anteriores', fraction: 0 }, { text: 'Solo en ejecución síncrona', fraction: 0 }, { text: 'Requiere compilación previa', fraction: 0 }]), feedback: `La respuesta correcta es "${keyword}".` });
-      }
-    }
-    return results;
+  function updatePromptBox() {
+    const box = document.getElementById('customPrompt');
+    if (box) box.value = buildDefaultPrompt();
   }
 
+  document.getElementById('btnRefreshPrompt')?.addEventListener('click', () => {
+    updatePromptBox();
+    log('Prompt actualizado con la configuración actual.');
+  });
+  document.getElementById('btnClearPrompt')?.addEventListener('click', () => {
+    const box = document.getElementById('customPrompt');
+    if (box) box.value = '';
+  });
+
+  // =========================================================================
+  // 4. GENERAR PREGUNTAS CON IA
+  // =========================================================================
   document.getElementById('btnGenerate')?.addEventListener('click', () => {
     const types = getSelectedTypes();
-    if (!types.length) {
-      log('Selecciona al menos un tipo de pregunta.', 'err');
-      return;
-    }
+    if (!types.length) return log('Selecciona al menos un tipo de pregunta.', 'err');
+
     const num = parseInt(document.getElementById('numQuestions')?.value, 10) || 5;
-    const randomOrder = Boolean(document.getElementById('chkRandomOrder')?.checked);
-    const combinedText = loadedDocs.map((d) => d.text).join('\n\n');
-    const allLangs = [...new Set(loadedDocs.flatMap((d) => d.langs))];
+    const provider = document.getElementById('aiProvider')?.value || 'groq';
+    const apiKey = (document.getElementById('aiKey')?.value || DEFAULT_GROQ_KEY).trim();
+    const model = document.getElementById('aiModel')?.value || 'openai/gpt-oss-120b';
+    const customBox = document.getElementById('customPrompt')?.value.trim();
+    const prompt = customBox || buildDefaultPrompt();
 
-    if (!combinedText.trim()) {
-      log('Carga al menos un PDF o TXT antes de generar.', 'err');
-      return;
-    }
+    if (!apiKey) return log('Introduce tu API Key de Groq o Gemini.', 'err');
+    if (!loadedDocs.length && !customBox) return log('Carga al menos un archivo o escribe un prompt.', 'err');
 
-    const newQuestions = generateLocalQuestions(combinedText, allLangs, types, num, randomOrder);
-    storedQuestions = [...storedQuestions, ...newQuestions];
-    chrome.storage.local.set({ storedQuestions });
-    renderBank();
-    log(`Generadas ${newQuestions.length} preguntas locales. Total: ${storedQuestions.length}.`, 'ok');
+    const btn = document.getElementById('btnGenerate');
+    if (btn) { btn.disabled = true; btn.innerText = `⏳ Generando con ${provider.toUpperCase()}...`; }
+    log(`Llamando a ${provider.toUpperCase()} (${model}) para generar ${num} preguntas...`);
+
+    chrome.runtime.sendMessage(
+      { type: 'AI_GENERATE_QUESTIONS', provider, apiKey, model, prompt },
+      (response) => {
+        if (btn) { btn.disabled = false; btn.innerText = '⚡ Generar Preguntas'; }
+        if (!response || !response.ok) {
+          return log(`ERROR ${provider.toUpperCase()}: ${response?.error || 'Sin respuesta'}`, 'err');
+        }
+        try {
+          const parsed = parseAiJson(response.content);
+          if (!Array.isArray(parsed)) throw new Error('La IA no devolvió un array JSON válido.');
+
+          const dGrade = Math.max(0.25, parseFloat(document.getElementById('defaultGrade')?.value) || 1);
+          const dEnablePen = Boolean(document.getElementById('chkPenalty')?.checked);
+          const dPenPct = Math.min(100, Math.max(0, parseFloat(document.getElementById('penaltyPercent')?.value) || 0));
+
+          const enriched = parsed.map((q) => {
+            let inferredFocus = q.focus;
+            if (!['theory', 'code', 'practice'].includes(inferredFocus)) {
+              inferredFocus = q.code ? 'code' : 'theory';
+            }
+            return {
+              ...q,
+              focus: inferredFocus,
+              grade: typeof q.grade === 'number' ? q.grade : dGrade,
+              penalize: typeof q.penalize === 'boolean' ? q.penalize : dEnablePen,
+              penalty: typeof q.penalty === 'number' ? q.penalty : dPenPct
+            };
+          });
+
+          storedQuestions = [...storedQuestions, ...enriched];
+          chrome.storage.local.set({ storedQuestions });
+          renderBank();
+          log(`${provider.toUpperCase()} generó ${parsed.length} preguntas. Total: ${storedQuestions.length}.`, 'ok');
+        } catch (err) {
+          log(`ERROR parseando JSON: ${err.message}. Vuelve a pulsar Generar Preguntas.`, 'err');
+        }
+      }
+    );
   });
 
   function renderBank() {
@@ -592,7 +497,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (badge) badge.innerText = storedQuestions.length;
     if (total) total.innerText = storedQuestions.length;
     if (!list) return;
-
     if (!storedQuestions.length) {
       list.innerHTML = '<span style="font-size:11px; color:#94a3b8;">Aún no hay preguntas generadas.</span>';
       return;
@@ -613,66 +517,271 @@ document.addEventListener('DOMContentLoaded', () => {
     log('Banco local vaciado.');
   });
 
-  document.getElementById('btnPrintPdf')?.addEventListener('click', () => {
-    if (!storedQuestions.length) {
-      log('No hay preguntas generadas localmente para el PDF.', 'err');
-      return;
-    }
-    const cat = document.getElementById('quizCategory')?.value.trim() || 'Test';
-    const itemsHtml = storedQuestions.map((q, idx) => `
-      <div style="border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin-bottom:10px;break-inside:avoid;">
-        <div style="font-size:11px;color:#2563eb;font-weight:bold;">Pregunta ${idx + 1} · ${escapeHtml(q.name)} (${escapeHtml(q.type)})</div>
-        <div style="margin-top:4px;">${escapeHtml(q.question)}</div>
-        ${q.code ? `<pre style="background:#f1f5f9;padding:8px;border-radius:5px;overflow-x:auto;"><code>${escapeHtml(q.code)}</code></pre>` : ''}
-      </div>
-    `).join('');
-    const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Revisión ${escapeHtml(cat)}</title></head>
-      <body style="font-family:system-ui,sans-serif;max-width:850px;margin:20px auto;"><h1>${escapeHtml(cat)}</h1>${itemsHtml}
-      <script>window.onload=()=>setTimeout(()=>window.print(),250);</script></body></html>`;
-    chrome.tabs.create({ url: URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' })) });
-    log('PDF de preguntas locales abierto para impresión.', 'ok');
-  });
+  // =========================================================================
+  // 5. VISTA EXAMEN MOODLE / EDITOR
+  // =========================================================================
+  function openMoodleExamPreview() {
+    const category = document.getElementById('quizCategory')?.value.trim() || 'Test-UT0X-';
+    saveDocsToStorage();
+    chrome.storage.local.set({ storedQuestions, previewCategory: category }, () => {
+      chrome.tabs.create({ url: chrome.runtime.getURL('preview.html') });
+      log('Vista Examen Moodle / Editor abierto en nueva pestaña.', 'ok');
+    });
+  }
 
+  document.getElementById('btnOpenExamPreview')?.addEventListener('click', openMoodleExamPreview);
+  document.getElementById('btnOpenExamPreviewFromBank')?.addEventListener('click', openMoodleExamPreview);
+
+  // =========================================================================
+  // 6. EXPORTACIÓN MOODLE XML Y FORMATO GIFT EN [HTML] CON NOTA Y PENALIZACIÓN
+  // =========================================================================
   function exportMoodleXml() {
     if (!storedQuestions.length) {
       log('No hay preguntas locales para exportar a Moodle XML.', 'err');
-      return;
+      return false;
     }
-    const category = document.getElementById('quizCategory')?.value.trim() || 'UT-General';
+    const category = document.getElementById('quizCategory')?.value.trim() || 'Test-UT0X-';
+    const dGrade = Math.max(0.25, parseFloat(document.getElementById('defaultGrade')?.value) || 1);
+    const dEnablePen = Boolean(document.getElementById('chkPenalty')?.checked);
+    const dPenPct = Math.min(100, Math.max(0, parseFloat(document.getElementById('penaltyPercent')?.value) || 0));
     const cdata = (s = '') => `<![CDATA[${String(s)}]]>`;
+
     const xmlItems = storedQuestions.map((q) => {
+      const grade = typeof q.grade === 'number' ? q.grade : dGrade;
+      const penalize = typeof q.penalize === 'boolean' ? q.penalize : dEnablePen;
+      const penPct = typeof q.penalty === 'number' ? q.penalty : dPenPct;
+      const moodlePenalty = penalize ? (penPct / 100).toFixed(4) : '0';
+      const wrongFraction = penalize ? (-penPct).toString() : '0';
+
       const qHtml = `<p>${escapeHtml(q.question)}</p>${q.code && q.type !== 'cloze' ? `<pre><code>${escapeHtml(q.code)}</code></pre>` : ''}`;
-      return `
-  <question type="${q.type === 'cloze' ? 'cloze' : q.type}">
+      const fb = q.feedback ? `<generalfeedback format="html"><text>${cdata(`<p>${escapeHtml(q.feedback)}</p>`)}</text></generalfeedback>` : '';
+      const gradingTags = `\n    <defaultgrade>${grade}</defaultgrade>\n    <penalty>${moodlePenalty}</penalty>`;
+
+      if (q.type === 'multichoice' && Array.isArray(q.options)) {
+        const optsXml = q.options.map((o) => `
+    <answer fraction="${o.fraction > 0 ? 100 : wrongFraction}" format="html"><text>${cdata(`<p>${escapeHtml(o.text)}</p>`)}</text></answer>`).join('');
+        return `
+  <question type="multichoice">
     <name><text>${cdata(q.name)}</text></name>
-    <questiontext format="html"><text>${cdata(qHtml)}</text></questiontext>
+    <questiontext format="html"><text>${cdata(qHtml)}</text></questiontext>${fb}${gradingTags}
+    <single>true</single><shuffleanswers>true</shuffleanswers>${optsXml}
+  </question>`;
+      }
+
+      if (q.type === 'truefalse') {
+        const isTrue = Boolean(q.answer);
+        return `
+  <question type="truefalse">
+    <name><text>${cdata(q.name)}</text></name>
+    <questiontext format="html"><text>${cdata(qHtml)}</text></questiontext>${fb}${gradingTags}
+    <answer fraction="${isTrue ? 100 : wrongFraction}"><text>true</text></answer>
+    <answer fraction="${isTrue ? wrongFraction : 100}"><text>false</text></answer>
+  </question>`;
+      }
+
+      if (q.type === 'shortanswer') {
+        return `
+  <question type="shortanswer">
+    <name><text>${cdata(q.name)}</text></name>
+    <questiontext format="html"><text>${cdata(qHtml)}</text></questiontext>${fb}${gradingTags}
+    <answer fraction="100"><text>${escapeHtml(q.answer || '')}</text></answer>
+  </question>`;
+      }
+
+      if (q.type === 'matching' && Array.isArray(q.pairs)) {
+        const subXml = q.pairs.map((p) => `
+    <subquestion format="html"><text>${cdata(`<p>${escapeHtml(p.sub)}</p>`)}</text><answer><text>${escapeHtml(p.ans)}</text></answer></subquestion>`).join('');
+        return `
+  <question type="matching">
+    <name><text>${cdata(q.name)}</text></name>
+    <questiontext format="html"><text>${cdata(qHtml)}</text></questiontext>${fb}${gradingTags}${subXml}
+  </question>`;
+      }
+
+      return `
+  <question type="cloze">
+    <name><text>${cdata(q.name)}</text></name>
+    <questiontext format="html"><text>${cdata(qHtml + (q.code ? `<pre><code>${escapeHtml(q.code)}</code></pre>` : ''))}</text></questiontext>${fb}${gradingTags}
   </question>`;
     }).join('\n');
+
     const fullXml = `<?xml version="1.0" encoding="UTF-8"?>\n<quiz>\n  <question type="category"><category><text>$course$/${category}</text></category></question>${xmlItems}\n</quiz>`;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([fullXml], { type: 'application/xml;charset=utf-8' }));
     a.download = `moodle-${category.replace(/\s+/g, '_')}.xml`;
     a.click();
-    log(`Exportado ${a.download} (${storedQuestions.length} preguntas).`, 'ok');
+    log(`Exportado XML completo: ${a.download} (${storedQuestions.length} preguntas).`, 'ok');
+    return true;
+  }
+
+  function exportMoodleGift() {
+    if (!storedQuestions.length) return log('No hay preguntas locales para exportar a GIFT.', 'err');
+    const category = document.getElementById('quizCategory')?.value.trim() || 'Test-UT0X-';
+    const dEnablePen = Boolean(document.getElementById('chkPenalty')?.checked);
+    const dPenPct = Math.min(100, Math.max(0, parseFloat(document.getElementById('penaltyPercent')?.value) || 0));
+
+    const gEsc = (s = '') => String(s)
+      .replace(/\\/g, '\\\\')
+      .replace(/([~=#{}:])/g, '\\$1')
+      .replace(/\r?\n/g, '<br>');
+
+    const buildHtmlPrompt = (q) => {
+      let html = `<p>${escapeHtml(q.question)}</p>`;
+      if (q.code) {
+        const codeHtml = escapeHtml(q.code).replace(/\r?\n/g, '<br>');
+        html += `<pre><code>${codeHtml}</code></pre>`;
+      }
+      return `[html]${gEsc(html)}`;
+    };
+
+    const blocks = [`$CATEGORY: $course$/${category}\n`];
+    storedQuestions.forEach((q) => {
+      const title = `::${gEsc(q.name)}:: `;
+      const body = buildHtmlPrompt(q);
+      const fb = q.feedback ? ` ####[html]${gEsc(`<p>${escapeHtml(q.feedback)}</p>`)}` : '';
+      const penalize = typeof q.penalize === 'boolean' ? q.penalize : dEnablePen;
+      const penPct = typeof q.penalty === 'number' ? q.penalty : dPenPct;
+      const wrongPrefix = penalize && penPct > 0 ? `~%-${penPct}%` : '~';
+
+      if (q.type === 'multichoice' && Array.isArray(q.options)) {
+        const opts = q.options.map((o) => `  ${o.fraction > 0 ? '=' : wrongPrefix}[html]${gEsc(escapeHtml(o.text))}`).join('\n');
+        blocks.push(`${title}${body} {\n${opts}${fb ? '\n' + fb : ''}\n}\n`);
+      } else if (q.type === 'truefalse') {
+        blocks.push(`${title}${body} {${q.answer ? 'T' : 'F'}${fb}}\n`);
+      } else if (q.type === 'matching' && Array.isArray(q.pairs)) {
+        const pairs = q.pairs.map((p) => `  =${gEsc(p.sub)} -> ${gEsc(p.ans)}`).join('\n');
+        blocks.push(`${title}${body} {\n${pairs}\n}\n`);
+      } else {
+        blocks.push(`${title}${body} {=${gEsc(q.answer || '')}${fb}}\n`);
+      }
+    });
+
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([blocks.join('\n')], { type: 'text/plain;charset=utf-8' }));
+    a.download = `moodle-${category.replace(/\s+/g, '_')}.gift`;
+    a.click();
+    log(`Exportado GIFT en HTML: ${a.download} (${storedQuestions.length} preguntas).`, 'ok');
   }
 
   document.getElementById('btnExportXml')?.addEventListener('click', exportMoodleXml);
   document.getElementById('btnExportXmlFromBank')?.addEventListener('click', exportMoodleXml);
+  document.getElementById('btnExportGift')?.addEventListener('click', exportMoodleGift);
+  document.getElementById('btnExportGiftFromBank')?.addEventListener('click', exportMoodleGift);
 
-  // Descarga de logs técnicos detallados
+  // =========================================================================
+  // 7. IMPORTAR AL BANCO + LEER SECCIONES + CREAR CUESTIONARIO AUTORRELLENO
+  // =========================================================================
+  function getMoodleCourseContext(callback) {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const currentUrl = tabs[0]?.url || activeMoodleTabInfo.url || '';
+      try {
+        const u = new URL(currentUrl);
+        const courseId = u.searchParams.get('courseid') || u.searchParams.get('id') || activeMoodleTabInfo.courseId;
+        if (!courseId) {
+          log('Abre primero tu curso en Moodle para detectar el courseId.', 'err');
+          return callback(null);
+        }
+        callback({ tabId: tabs[0]?.id, origin: u.origin, courseId });
+      } catch {
+        log('No se pudo detectar la URL de Moodle en la pestaña activa.', 'err');
+        callback(null);
+      }
+    });
+  }
+
+  function importQuestionsToBank() {
+    if (!exportMoodleXml()) return;
+    getMoodleCourseContext((ctx) => {
+      if (!ctx) return;
+      const importUrl = `${ctx.origin}/question/bank/importquestions/import.php?courseid=${encodeURIComponent(ctx.courseId)}`;
+      chrome.tabs.create({ url: importUrl });
+      log(`Abierta importación del Banco de preguntas (curso ${ctx.courseId}).`, 'ok');
+    });
+  }
+
+  function scanCourseSections() {
+    getMoodleCourseContext((ctx) => {
+      if (!ctx || !ctx.tabId) return;
+      chrome.scripting.executeScript({
+        target: { tabId: ctx.tabId },
+        func: () => {
+          const sections = [];
+          const seen = new Set();
+          document.querySelectorAll('li[id^="section-"], div[data-sectionid], section[data-sectionid]').forEach((el) => {
+            const m = (el.id || '').match(/^section-(\d+)$/);
+            const num = m ? m[1] : (el.getAttribute('data-number') || el.getAttribute('data-section') || '');
+            if (num === '' || seen.has(num)) return;
+            const nameEl = el.querySelector('.sectionname, h3.sectionname, .section-title, h3');
+            const title = (nameEl?.textContent || `Sección ${num}`).replace(/\s+/g, ' ').trim();
+            seen.add(num);
+            sections.push({ num, title });
+          });
+          return sections.sort((a, b) => Number(a.num) - Number(b.num));
+        }
+      }).then((results) => {
+        const list = results[0]?.result || [];
+        const optionsHtml = list.length
+          ? list.map((s) => `<option value="${escapeHtml(s.num)}">Sección ${escapeHtml(s.num)}: ${escapeHtml(s.title)}</option>`).join('')
+          : '<option value="0">Sección 0 (General)</option>';
+
+        ['courseSectionSelectTop', 'courseSectionSelectBank'].forEach((id) => {
+          const sel = document.getElementById(id);
+          if (sel) sel.innerHTML = optionsHtml;
+        });
+        log(list.length ? `Detectadas ${list.length} secciones del curso.` : 'No se detectaron secciones (usa Sección 0 o abre la portada del curso).', list.length ? 'ok' : 'info');
+      }).catch((err) => log(`ERROR leyendo secciones: ${err.message}`, 'err'));
+    });
+  }
+
+  function createQuizInSection(selectId) {
+    getMoodleCourseContext((ctx) => {
+      if (!ctx) return;
+      const section = document.getElementById(selectId)?.value || '0';
+      const quizTitle = document.getElementById('quizCategory')?.value.trim() || 'Test-UT0X-';
+      const createQuizUrl = `${ctx.origin}/course/modedit.php?add=quiz&type=&course=${encodeURIComponent(ctx.courseId)}&section=${encodeURIComponent(section)}&return=0`;
+
+      chrome.tabs.create({ url: createQuizUrl }, (newTab) => {
+        if (!newTab?.id) return;
+        const onUpdated = (tabId, changeInfo) => {
+          if (tabId === newTab.id && changeInfo.status === 'complete') {
+            chrome.tabs.onUpdated.removeListener(onUpdated);
+            chrome.scripting.executeScript({
+              target: { tabId: newTab.id },
+              args: [quizTitle],
+              func: (title) => {
+                const nameInput = document.querySelector('#id_name, input[name="name"]');
+                if (nameInput && !nameInput.value.trim()) {
+                  nameInput.value = title;
+                  nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                  nameInput.focus();
+                }
+              }
+            }).catch(() => {});
+          }
+        };
+        chrome.tabs.onUpdated.addListener(onUpdated);
+      });
+      log(`Abierto Crear Cuestionario en Sección ${section} con título "${quizTitle}".`, 'ok');
+    });
+  }
+
+  document.getElementById('btnImportToBankTop')?.addEventListener('click', importQuestionsToBank);
+  document.getElementById('btnImportToBank')?.addEventListener('click', importQuestionsToBank);
+  document.getElementById('btnScanSectionsTop')?.addEventListener('click', scanCourseSections);
+  document.getElementById('btnScanSectionsBank')?.addEventListener('click', scanCourseSections);
+  document.getElementById('btnCreateQuizSectionTop')?.addEventListener('click', () => createQuizInSection('courseSectionSelectTop'));
+  document.getElementById('btnCreateQuizSectionBank')?.addEventListener('click', () => createQuizInSection('courseSectionSelectBank'));
+
+  // Logs
   document.getElementById('btnDownloadLogs')?.addEventListener('click', () => {
     const report = [
       `=== LOGS TÉCNICOS - Constructor Moodle Cuestionarios v${APP_VERSION} ===`,
       `Fecha: ${new Date().toLocaleString()}`,
-      `URL Moodle activa: ${activeMoodleTabInfo.url || 'N/A'}`,
-      `Curso ID: ${activeMoodleTabInfo.courseId || 'N/A'}`,
-      `Categoría activa ID: ${activeMoodleTabInfo.activeCatId || 'N/A'}`,
-      `Categorías detectadas: ${moodleCategories.length}`,
       `Preguntas locales: ${storedQuestions.length}`,
       `\n=== EVENTOS ===`,
       ...logHistory
     ].join('\n');
-
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([report], { type: 'text/plain;charset=utf-8' }));
     a.download = `logs-moodle-cuestionarios-v${APP_VERSION}.txt`;
